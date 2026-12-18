@@ -2,8 +2,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../config/env.dart';
 import '../../config/theme.dart';
+import '../../models/discover_show_me.dart';
 import '../../state/app_state.dart';
+import '../../widgets/show_me_picker.dart';
 import '../../widgets/sport_chips.dart';
 
 class MeScreen extends StatelessWidget {
@@ -86,6 +89,54 @@ class MeScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
+          const SizedBox(height: 24),
+          ShowMePicker(
+            value: me.showMe,
+            onChanged: (next) async {
+              if (DiscoverShowMe.normalize(next) ==
+                  DiscoverShowMe.normalize(me.showMe)) {
+                return;
+              }
+              try {
+                await appState.updateShowMe(next);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Discover will show ${DiscoverShowMe.label(next).toLowerCase()}.',
+                    ),
+                  ),
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$e')),
+                );
+              }
+            },
+          ),
+          if (AppEnv.testingResetSwipes) ...[
+            const SizedBox(height: 24),
+            Text('Testing', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(
+              'Reset clears your like and pass history so people show up in Discover again. '
+              'Hidden unless DEMO_MODE or TESTING_RESET_SWIPES (debug).',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Vo2Colors.inkSoft,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: appState.busy
+                  ? null
+                  : () => _confirmResetSwipes(context, appState),
+              icon: const Icon(Icons.restart_alt),
+              label: Text(
+                appState.busy ? 'Working…' : 'Reset swiped people',
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           Text('Sports', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
@@ -121,6 +172,41 @@ class MeScreen extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+Future<void> _confirmResetSwipes(BuildContext context, AppState appState) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Reset swiped people?'),
+      content: const Text(
+        'This clears your likes and passes so Discover can show those athletes again. Existing matches are kept.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Reset'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    await appState.resetSwipeHistory();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Swipe history cleared. Check Discover.')),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$e')),
     );
   }
 }

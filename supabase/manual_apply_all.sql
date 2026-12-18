@@ -23,21 +23,21 @@ create table if not exists public.profiles (
   race_name text,
   race_date date,
   photo_urls text[] not null default '{}',
+  show_me text not null default 'everyone',
   onboarding_complete boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint profiles_display_name_len check (char_length(display_name) between 1 and 40),
   constraint profiles_bio_len check (char_length(bio) <= 280),
   constraint profiles_photos_max check (cardinality(photo_urls) <= 5),
-  constraint profiles_photos_min_when_complete check (
-    not onboarding_complete or cardinality(photo_urls) >= 1
-  ),
+  -- Photos optional at onboarding complete (MVP); see 20241218000005_optional_onboarding_photos.sql
   constraint profiles_sports_min_when_complete check (
     not onboarding_complete or cardinality(sports) >= 1
   ),
   constraint profiles_age_18 check (
     birth_date <= (current_date - interval '18 years')
-  )
+  ),
+  constraint profiles_show_me_check check (show_me in ('everyone', 'women', 'men'))
 );
 
 create index if not exists profiles_city_idx on public.profiles (city);
@@ -117,6 +117,12 @@ create policy "Users insert own swipes"
   on public.swipes for insert
   to authenticated
   with check (auth.uid() = swiper_id);
+
+drop policy if exists "Users delete own swipes" on public.swipes;
+create policy "Users delete own swipes"
+  on public.swipes for delete
+  to authenticated
+  using (auth.uid() = swiper_id);
 
 -- Matches table stub for Phase 3 (created early so seed / mutual likes can land)
 create table if not exists public.matches (
@@ -447,5 +453,28 @@ select public._seed_athlete(
 drop function if exists public._seed_athlete(
   uuid, text, text, date, text, text, text[], numeric, text, date, text
 );
+
+-- ========== 20241218000005_optional_onboarding_photos.sql ==========
+-- MVP: allow completing onboarding without photos (Storage / picker may fail on device).
+alter table public.profiles
+  drop constraint if exists profiles_photos_min_when_complete;
+
+-- ========== 20241218000006_show_me_preference.sql ==========
+alter table public.profiles
+  add column if not exists show_me text not null default 'everyone';
+
+alter table public.profiles
+  drop constraint if exists profiles_show_me_check;
+
+alter table public.profiles
+  add constraint profiles_show_me_check
+  check (show_me in ('everyone', 'women', 'men'));
+
+-- ========== 20241218000007_swipes_delete_own.sql ==========
+drop policy if exists "Users delete own swipes" on public.swipes;
+create policy "Users delete own swipes"
+  on public.swipes for delete
+  to authenticated
+  using (auth.uid() = swiper_id);
 
 commit;

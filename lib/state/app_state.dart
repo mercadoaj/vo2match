@@ -132,8 +132,8 @@ class AppState extends ChangeNotifier {
       if (draft.sports.isEmpty) {
         throw StateError('Pick at least one sport chip.');
       }
-      if (draft.photoUrls.isEmpty) {
-        throw StateError('Add at least one photo (max 5).');
+      if (draft.photoUrls.length > 5) {
+        throw StateError('Max 5 photos.');
       }
       final ageCutoff = DateTime.now().subtract(const Duration(days: 365 * 18));
       if (draft.birthDate.isAfter(ageCutoff)) {
@@ -155,7 +155,10 @@ class AppState extends ChangeNotifier {
   Future<void> refreshDeck() async {
     final uid = userId;
     if (uid == null) return;
-    deck = await _profiles.fetchDiscoverDeck(selfId: uid);
+    deck = await _profiles.fetchDiscoverDeck(
+      selfId: uid,
+      showMe: me?.showMe,
+    );
     deck.removeWhere(
       (p) => likedIds.contains(p.id) || passedIds.contains(p.id),
     );
@@ -184,7 +187,38 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateMe(AthleteProfile profile) async {
     me = await _profiles.upsertProfile(profile);
+    await refreshDeck();
+  }
+
+  Future<void> updateShowMe(String showMe) async {
+    final current = me;
+    if (current == null) return;
+    await updateMe(current.copyWith(showMe: showMe));
+  }
+
+  /// Clears this user's like/pass history and reloads Discover.
+  /// Gated by [AppEnv.testingResetSwipes] (demo / debug testing only).
+  Future<void> resetSwipeHistory() async {
+    if (!AppEnv.testingResetSwipes) {
+      throw StateError('Reset swipes is only available in testing builds.');
+    }
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in.');
+    busy = true;
+    error = null;
     notifyListeners();
+    try {
+      await _profiles.clearMySwipes(uid);
+      likedIds.clear();
+      passedIds.clear();
+      await refreshDeck();
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> signOut() async {

@@ -5,8 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../models/discover_show_me.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
+import '../../widgets/show_me_picker.dart';
 import '../../widgets/sport_chips.dart';
 
 class OnboardingFlow extends StatefulWidget {
@@ -29,9 +31,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   DateTime? _raceDate;
   bool _ageConfirmed = false;
   String? _gender;
+  String _showMe = DiscoverShowMe.everyone;
   final Set<String> _sports = {};
   final List<String> _photos = [];
   bool _saving = false;
+  bool _uploadingPhoto = false;
+  Uint8List? _pendingUploadBytes;
   int _step = 0;
 
   @override
@@ -47,6 +52,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ? null
           : me.birthDate;
       _gender = me.gender;
+      _showMe = DiscoverShowMe.normalize(me.showMe);
       if (me.vo2max != null) _vo2.text = me.vo2max!.toString();
       _race.text = me.raceName ?? '';
       _raceDate = me.raceDate;
@@ -64,28 +70,75 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_uploadingPhoto) return;
     if (_photos.length >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Max 5 photos.')),
+      _toast('Max 5 photos.');
+      return;
+    }
+
+    final uid = widget.appState.userId;
+    if (uid == null) {
+      _toast('Sign in again, then retry adding a photo.');
+      return;
+    }
+
+    XFile? file;
+    try {
+      final picker = ImagePicker();
+      file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+        // Avoid EXIF/permission side-paths that can fail the pick on Android.
+        requestFullMetadata: false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _toast(
+        'Could not open your gallery ($e). '
+        'Allow Photos / Storage permission, or skip for now.',
       );
       return;
     }
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
-    );
     if (file == null) return;
-    final bytes = await file.readAsBytes();
-    final uid = widget.appState.userId;
-    if (uid == null) return;
-    final url = await widget.appState.profiles.uploadPhoto(
-      userId: uid,
-      bytes: Uint8List.fromList(bytes),
-      contentType: file.mimeType ?? 'image/jpeg',
-    );
-    setState(() => _photos.add(url));
+
+    late final Uint8List bytes;
+    try {
+      bytes = Uint8List.fromList(await file.readAsBytes());
+    } catch (e) {
+      if (!mounted) return;
+      _toast('Could not read that photo ($e). Try another image.');
+      return;
+    }
+    if (bytes.isEmpty) {
+      _toast('Selected image was empty.');
+      return;
+    }
+
+    setState(() {
+      _uploadingPhoto = true;
+      _pendingUploadBytes = bytes;
+    });
+    try {
+      final url = await widget.appState.profiles.uploadPhoto(
+        userId: uid,
+        bytes: bytes,
+        contentType: file.mimeType,
+        fileName: file.name,
+      );
+      if (!mounted) return;
+      setState(() => _photos.add(url));
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _uploadingPhoto = false;
+          _pendingUploadBytes = null;
+        });
+      }
+    }
   }
 
   Future<void> _pickBirthDate() async {
@@ -131,8 +184,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         }
         return true;
       case 2:
-        if (_photos.isEmpty) {
-          _toast('Add at least one photo.');
+        // Photos optional for MVP — Storage / gallery may fail on device.
+        if (_uploadingPhoto) {
+          _toast('Wait for the photo upload to finish.');
           return false;
         }
         return true;
@@ -147,6 +201,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Future<void> _finish() async {
     if (!_validateStep(0) || !_validateStep(1) || !_validateStep(2)) return;
+    if (_uploadingPhoto) {
+      _toast('Wait for the photo upload to finish.');
+      return;
+    }
     setState(() => _saving = true);
     try {
       final draft = AthleteProfile(
@@ -161,6 +219,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         raceName: _race.text.trim().isEmpty ? null : _race.text.trim(),
         raceDate: _raceDate,
         photoUrls: List.of(_photos),
+        showMe: _showMe,
         onboardingComplete: true,
       );
       await widget.appState.completeOnboarding(draft);
@@ -217,7 +276,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 children: [
                   if (_step > 0)
                     OutlinedButton(
-                      onPressed: _saving
+                      onPressed: (_saving || _uploadingPhoto)
                           ? null
                           : () {
                               setState(() => _step -= 1);
@@ -229,8 +288,20 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       child: const Text('Back'),
                     ),
                   const Spacer(),
+                  if (_step == 2) ...[
+                    TextButton(
+                      onPressed: (_saving || _uploadingPhoto)
+                          ? null
+                          : () {
+                              // Explicit skip — photos remain optional on Continue too.
+                              _next();
+                            },
+                      child: const Text('Skip'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   FilledButton(
-                    onPressed: _saving ? null : _next,
+                    onPressed: (_saving || _uploadingPhoto) ? null : _next,
                     child: Text(
                       _step == 3
                           ? (_saving ? 'Saving…' : 'Enter Discover')
@@ -353,74 +424,124 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Widget _photosPage() {
+    final canAddMore = _photos.length < 5;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Text('Photos', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text(
-          'Add 1–5 photos. First photo is your Discover cover.',
+          'Add up to 5 photos (optional). First photo is your Discover cover. '
+          'If the gallery or upload fails, tap Skip to continue.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Vo2Colors.inkSoft,
               ),
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (var i = 0; i < _photos.length; i++)
-              Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      _photos[i],
-                      width: 100,
-                      height: 130,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(32, 32),
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: () => setState(() => _photos.removeAt(i)),
-                      icon: const Icon(Icons.close, size: 16),
-                    ),
-                  ),
-                ],
+        if (_uploadingPhoto) ...[
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(
+            color: Vo2Colors.heart,
+            backgroundColor: Vo2Colors.creamDeep,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            if (_photos.length < 5)
-              InkWell(
-                onTap: _pickPhoto,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 100,
-                  height: 130,
-                  decoration: BoxDecoration(
-                    color: Vo2Colors.creamDeep,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Vo2Colors.line),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_a_photo_outlined),
-                      SizedBox(height: 6),
-                      Text('Add'),
-                    ],
-                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Uploading photo…',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Vo2Colors.heart,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
               ),
-          ],
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        AbsorbPointer(
+          absorbing: _uploadingPhoto,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (var i = 0; i < _photos.length; i++)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        _photos[i],
+                        width: 100,
+                        height: 130,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 100,
+                          height: 130,
+                          color: Vo2Colors.creamDeep,
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () => setState(() => _photos.removeAt(i)),
+                        icon: const Icon(Icons.close, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              if (_uploadingPhoto && _pendingUploadBytes != null)
+                _UploadingThumb(bytes: _pendingUploadBytes!),
+              if (canAddMore && !_uploadingPhoto)
+                InkWell(
+                  onTap: _pickPhoto,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 100,
+                    height: 130,
+                    decoration: BoxDecoration(
+                      color: Vo2Colors.creamDeep,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Vo2Colors.line),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_outlined),
+                        SizedBox(height: 6),
+                        Text('Add'),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
+        if (!_uploadingPhoto && _photos.isEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            'No photos yet — tap Skip or Continue to finish setup.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Vo2Colors.inkSoft,
+                ),
+          ),
+        ],
       ],
     );
   }
@@ -429,7 +550,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Fitness signals', style: Theme.of(context).textTheme.headlineSmall),
+        Text('Discover preferences', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(
+          'Choose who appears in your swipe deck. You can change this anytime on Me.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Vo2Colors.inkSoft,
+              ),
+        ),
+        const SizedBox(height: 16),
+        ShowMePicker(
+          value: _showMe,
+          onChanged: (v) => setState(() => _showMe = v),
+        ),
+        const SizedBox(height: 28),
+        Text('Fitness signals', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
           'Optional — VO₂max and an upcoming race help others find pace partners.',
@@ -483,6 +618,54 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _UploadingThumb extends StatelessWidget {
+  const _UploadingThumb({required this.bytes});
+
+  final Uint8List bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 100,
+        height: 130,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(bytes, fit: BoxFit.cover),
+            const ColoredBox(color: Color(0x99000000)),
+            const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Uploading',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
