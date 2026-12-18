@@ -5,6 +5,8 @@ import '../../config/theme.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
 import '../../widgets/profile_card.dart';
+import '../chat/chat_stub_screen.dart';
+import '../matches/match_celebration.dart';
 
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, required this.appState});
@@ -17,11 +19,45 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final _controller = CardSwiperController();
+  bool _showingCelebration = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.appState.addListener(_onAppState);
+  }
 
   @override
   void dispose() {
+    widget.appState.removeListener(_onAppState);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onAppState() {
+    final pending = widget.appState.pendingCelebration;
+    if (pending == null || _showingCelebration || !mounted) return;
+    final me = widget.appState.me;
+    if (me == null) return;
+    _showingCelebration = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final openChat = await showMatchCelebration(
+        context,
+        match: pending,
+        me: me,
+      );
+      widget.appState.clearPendingCelebration();
+      _showingCelebration = false;
+      if (!mounted) return;
+      if (openChat == true) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatStubScreen(match: pending),
+          ),
+        );
+      }
+    });
   }
 
   Future<bool> _onSwipe(

@@ -5,13 +5,15 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 **Display name:** vo2match  
 **Tagline:** FIND YOUR PACE. FIND YOUR PEOPLE.
 
-## Phase 1–2 (this branch)
+## Phase 1–3
 
 - Phone OTP auth (Supabase Auth)
 - Profiles + Storage (max 5 photos; optional during onboarding for MVP)
 - Onboarding: 18+, multi-select sport chip blocks, Discover show-me (women / men / everyone), optional photos / VO₂max + race, Cebu City
-- Me screen (edit show-me); bottom nav **Discover · Matches · Me**
+- **Me → Edit profile** (display name, bio, sports chips, photos, VO₂max, race, city, show_me) saved to Supabase
+- Bottom nav **Discover · Matches · Me**
 - Discover swipe deck filtered by show-me preference + like/pass writes + empty state
+- **Phase 3 Match:** mutual-like detection, celebration UI, Matches list (newest first), chat stub shortcut
 - Seed: 20 Cebu athletes (10F / 10M)
 - Sport chips are multi-select and **shown** on Discover cards and Me
 

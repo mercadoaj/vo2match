@@ -6,12 +6,25 @@ import 'package:uuid/uuid.dart';
 import '../config/env.dart';
 import '../data/cebu_seed.dart';
 import '../models/discover_show_me.dart';
+import '../models/match_entry.dart';
 import '../models/profile.dart';
 import 'supabase_bootstrap.dart';
 
 class ProfileService {
   static const _bucket = 'profile-photos';
   final _uuid = const Uuid();
+
+  /// Seed athletes who already liked the demo user (for mutual-match demos).
+  static const demoInboundLikes = <String>{
+    'a1000000-0000-4000-8000-000000000001', // Alya
+    'a1000000-0000-4000-8000-000000000002', // Bea
+    'a1000000-0000-4000-8000-000000000006', // Faith
+    'a1000000-0000-4000-8000-000000000011', // Kai
+    'a1000000-0000-4000-8000-000000000015', // Omar
+  };
+
+  /// In-memory demo matches (newest first).
+  final List<MatchEntry> _demoMatches = [];
 
   Future<AthleteProfile?> fetchMyProfile(String userId) async {
     if (AppEnv.demoMode) {
@@ -172,24 +185,139 @@ class ProfileService {
         .toList();
   }
 
-  Future<void> recordSwipe({
+  /// Records a swipe and returns a [MatchEntry] when the like is mutual.
+  Future<MatchEntry?> recordSwipe({
     required String swiperId,
     required String targetId,
     required String direction, // like | pass
+    AthleteProfile? targetProfile,
   }) async {
-    if (AppEnv.demoMode) return;
+    if (AppEnv.demoMode) {
+      if (direction != 'like') return null;
+      if (!demoInboundLikes.contains(targetId)) return null;
+      AthleteProfile? other = targetProfile;
+      if (other == null) {
+        try {
+          other = cebuSeedAthletes().firstWhere((p) => p.id == targetId);
+        } catch (_) {
+          return null;
+        }
+      }
+      final existing = _demoMatches.where((m) => m.other.id == targetId);
+      if (existing.isNotEmpty) return existing.first;
+      final entry = MatchEntry(
+        id: 'demo-match-${_uuid.v4()}',
+        other: other,
+        createdAt: DateTime.now(),
+      );
+      _demoMatches.insert(0, entry);
+      return entry;
+    }
+
     final client = SupabaseBootstrap.clientOrNull;
-    if (client == null) return;
+    if (client == null) return null;
+
     await client.from('swipes').upsert({
       'swiper_id': swiperId,
       'target_id': targetId,
       'direction': direction,
     }, onConflict: 'swiper_id,target_id');
+
+    if (direction != 'like') return null;
+    return fetchMatchBetween(selfId: swiperId, otherId: targetId);
+  }
+
+  Future<MatchEntry?> fetchMatchBetween({
+    required String selfId,
+    required String otherId,
+  }) async {
+    if (AppEnv.demoMode) {
+      try {
+        return _demoMatches.firstWhere((m) => m.other.id == otherId);
+      } catch (_) {
+        return null;
+      }
+    }
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) return null;
+
+    final a = selfId.compareTo(otherId) < 0 ? selfId : otherId;
+    final b = selfId.compareTo(otherId) < 0 ? otherId : selfId;
+    final row = await client
+        .from('matches')
+        .select()
+        .eq('user_a', a)
+        .eq('user_b', b)
+        .maybeSingle();
+    if (row == null) return null;
+
+    final other = await _fetchProfileById(otherId);
+    if (other == null) return null;
+    return MatchEntry(
+      id: row['id'].toString(),
+      other: other,
+      createdAt: DateTime.tryParse(row['created_at'].toString()) ??
+          DateTime.now(),
+    );
+  }
+
+  Future<List<MatchEntry>> fetchMatches(String selfId) async {
+    if (AppEnv.demoMode) {
+      return List<MatchEntry>.from(_demoMatches)
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) return const [];
+
+    final rows = await client
+        .from('matches')
+        .select()
+        .or('user_a.eq.$selfId,user_b.eq.$selfId')
+        .order('created_at', ascending: false);
+
+    final entries = <MatchEntry>[];
+    for (final raw in rows as List) {
+      final row = Map<String, dynamic>.from(raw as Map);
+      final userA = row['user_a'].toString();
+      final userB = row['user_b'].toString();
+      final otherId = userA == selfId ? userB : userA;
+      final other = await _fetchProfileById(otherId);
+      if (other == null) continue;
+      entries.add(
+        MatchEntry(
+          id: row['id'].toString(),
+          other: other,
+          createdAt: DateTime.tryParse(row['created_at'].toString()) ??
+              DateTime.now(),
+        ),
+      );
+    }
+    return entries;
+  }
+
+  Future<AthleteProfile?> _fetchProfileById(String id) async {
+    if (AppEnv.demoMode) {
+      try {
+        return cebuSeedAthletes().firstWhere((p) => p.id == id);
+      } catch (_) {
+        if (id == 'demo-self') return demoSelfProfile();
+        return null;
+      }
+    }
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) return null;
+    final row =
+        await client.from('profiles').select().eq('id', id).maybeSingle();
+    if (row == null) return null;
+    return AthleteProfile.fromRow(Map<String, dynamic>.from(row));
   }
 
   /// Deletes like/pass rows written by [swiperId] so Discover can show them again.
   Future<void> clearMySwipes(String swiperId) async {
-    if (AppEnv.demoMode) return;
+    if (AppEnv.demoMode) {
+      _demoMatches.clear();
+      return;
+    }
     final client = SupabaseBootstrap.clientOrNull;
     if (client == null) {
       throw StateError('Supabase is not configured.');

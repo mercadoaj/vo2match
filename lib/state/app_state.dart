@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/env.dart';
 import '../data/cebu_seed.dart';
+import '../models/match_entry.dart';
 import '../models/profile.dart';
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
@@ -27,8 +31,12 @@ class AppState extends ChangeNotifier {
 
   AthleteProfile? me;
   List<AthleteProfile> deck = [];
+  List<MatchEntry> matches = [];
+  MatchEntry? pendingCelebration;
   final Set<String> likedIds = {};
   final Set<String> passedIds = {};
+
+  RealtimeChannel? _matchesChannel;
 
   AppRouteGate get gate {
     if (booting) return AppRouteGate.splash;
@@ -58,6 +66,8 @@ class AppState extends ChangeNotifier {
           me = await _profiles.fetchMyProfile(uid);
           if (me?.onboardingComplete == true) {
             await refreshDeck();
+            await refreshMatches();
+            _subscribeMatches(uid);
           }
         }
       }
@@ -143,6 +153,8 @@ class AppState extends ChangeNotifier {
       final saved = draft.copyWith(id: uid, onboardingComplete: true);
       me = await _profiles.upsertProfile(saved);
       await refreshDeck();
+      await refreshMatches();
+      _subscribeMatches(uid);
     } catch (e) {
       error = e.toString();
       rethrow;
@@ -165,12 +177,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> swipe({
+  Future<void> refreshMatches() async {
+    final uid = userId;
+    if (uid == null) return;
+    matches = await _profiles.fetchMatches(uid);
+    notifyListeners();
+  }
+
+  /// Like / pass. Returns a match when the like is mutual.
+  Future<MatchEntry?> swipe({
     required AthleteProfile target,
     required bool liked,
   }) async {
     final uid = userId;
-    if (uid == null) return;
+    if (uid == null) return null;
     if (liked) {
       likedIds.add(target.id);
     } else {
@@ -178,16 +198,96 @@ class AppState extends ChangeNotifier {
     }
     deck = deck.where((p) => p.id != target.id).toList();
     notifyListeners();
-    await _profiles.recordSwipe(
+
+    final match = await _profiles.recordSwipe(
       swiperId: uid,
       targetId: target.id,
       direction: liked ? 'like' : 'pass',
+      targetProfile: target,
     );
+    if (match != null) {
+      _upsertLocalMatch(match);
+      pendingCelebration = match;
+      notifyListeners();
+    }
+    return match;
+  }
+
+  void clearPendingCelebration() {
+    if (pendingCelebration == null) return;
+    pendingCelebration = null;
+    notifyListeners();
+  }
+
+  void _upsertLocalMatch(MatchEntry match) {
+    matches = [
+      match,
+      ...matches.where((m) => m.id != match.id && m.other.id != match.other.id),
+    ];
+  }
+
+  void _subscribeMatches(String uid) {
+    if (AppEnv.demoMode) return;
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) return;
+
+    unawaited(_matchesChannel?.unsubscribe());
+    _matchesChannel = client
+        .channel('matches-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'matches',
+          callback: (payload) async {
+            final row = payload.newRecord;
+            final userA = row['user_a']?.toString();
+            final userB = row['user_b']?.toString();
+            if (userA == null || userB == null) return;
+            if (userA != uid && userB != uid) return;
+            final otherId = userA == uid ? userB : userA;
+            final entry = await _profiles.fetchMatchBetween(
+              selfId: uid,
+              otherId: otherId,
+            );
+            if (entry == null) return;
+            final already = matches.any((m) => m.id == entry.id);
+            _upsertLocalMatch(entry);
+            if (!already && pendingCelebration == null) {
+              pendingCelebration = entry;
+            }
+            notifyListeners();
+          },
+        )
+        .subscribe();
   }
 
   Future<void> updateMe(AthleteProfile profile) async {
-    me = await _profiles.upsertProfile(profile);
-    await refreshDeck();
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      final uid = userId;
+      if (uid == null) throw StateError('Not signed in.');
+      if (profile.sports.isEmpty) {
+        throw StateError('Pick at least one sport chip.');
+      }
+      if (profile.photoUrls.length > 5) {
+        throw StateError('Max 5 photos.');
+      }
+      final ageCutoff = DateTime.now().subtract(const Duration(days: 365 * 18));
+      if (profile.birthDate.isAfter(ageCutoff)) {
+        throw StateError('You must be 18 or older.');
+      }
+      final saved = profile.copyWith(id: uid, onboardingComplete: true);
+      me = await _profiles.upsertProfile(saved);
+      await refreshDeck();
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> updateShowMe(String showMe) async {
@@ -211,7 +311,15 @@ class AppState extends ChangeNotifier {
       await _profiles.clearMySwipes(uid);
       likedIds.clear();
       passedIds.clear();
+      // Demo clears local matches with swipes; live keeps DB matches.
+      if (AppEnv.demoMode) {
+        matches = [];
+        pendingCelebration = null;
+      }
       await refreshDeck();
+      if (!AppEnv.demoMode) {
+        await refreshMatches();
+      }
     } catch (e) {
       error = e.toString();
       rethrow;
@@ -222,10 +330,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await _matchesChannel?.unsubscribe();
+    _matchesChannel = null;
     await _auth.signOut();
     demoSignedIn = false;
     me = null;
     deck = [];
+    matches = [];
+    pendingCelebration = null;
     likedIds.clear();
     passedIds.clear();
     pendingPhone = null;

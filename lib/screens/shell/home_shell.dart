@@ -18,6 +18,15 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
   @override
+  void initState() {
+    super.initState();
+    // Ensure Matches is warm after onboarding / cold start.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.appState.refreshMatches();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pages = [
       DiscoverScreen(appState: widget.appState),
@@ -29,7 +38,12 @@ class _HomeShellState extends State<HomeShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          setState(() => _index = i);
+          if (i == 1) {
+            widget.appState.refreshMatches();
+          }
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.explore_outlined),
