@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../config/env.dart';
 import '../data/cebu_seed.dart';
+import '../models/discover_show_me.dart';
 import '../models/profile.dart';
 import 'supabase_bootstrap.dart';
 
@@ -120,12 +121,24 @@ class ProfileService {
 
   Future<List<AthleteProfile>> fetchDiscoverDeck({
     required String selfId,
+    String? showMe,
   }) async {
+    final pref = DiscoverShowMe.normalize(showMe);
+
+    List<AthleteProfile> applyFilters(List<AthleteProfile> raw) => raw
+        .where(
+          (p) =>
+              p.id != selfId && DiscoverShowMe.matches(pref, p.gender),
+        )
+        .toList();
+
     if (AppEnv.demoMode) {
-      return cebuSeedAthletes(excludeId: selfId);
+      return applyFilters(cebuSeedAthletes(excludeId: selfId));
     }
     final client = SupabaseBootstrap.clientOrNull;
-    if (client == null) return cebuSeedAthletes(excludeId: selfId);
+    if (client == null) {
+      return applyFilters(cebuSeedAthletes(excludeId: selfId));
+    }
 
     final swiped = await client
         .from('swipes')
@@ -136,16 +149,26 @@ class ProfileService {
         .toSet()
       ..add(selfId);
 
-    final rows = await client
+    var query = client
         .from('profiles')
         .select()
         .eq('onboarding_complete', true)
-        .eq('city', 'Cebu City')
-        .limit(50);
+        .eq('city', 'Cebu City');
+    if (pref == DiscoverShowMe.women) {
+      query = query.eq('gender', 'female');
+    } else if (pref == DiscoverShowMe.men) {
+      query = query.eq('gender', 'male');
+    }
+
+    final rows = await query.limit(50);
 
     return (rows as List)
         .map((e) => AthleteProfile.fromRow(Map<String, dynamic>.from(e as Map)))
-        .where((p) => !swipedIds.contains(p.id))
+        .where(
+          (p) =>
+              !swipedIds.contains(p.id) &&
+              DiscoverShowMe.matches(pref, p.gender),
+        )
         .toList();
   }
 

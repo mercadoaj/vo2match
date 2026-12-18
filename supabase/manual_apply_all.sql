@@ -23,6 +23,7 @@ create table if not exists public.profiles (
   race_name text,
   race_date date,
   photo_urls text[] not null default '{}',
+  show_me text not null default 'everyone',
   onboarding_complete boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -35,7 +36,8 @@ create table if not exists public.profiles (
   ),
   constraint profiles_age_18 check (
     birth_date <= (current_date - interval '18 years')
-  )
+  ),
+  constraint profiles_show_me_check check (show_me in ('everyone', 'women', 'men'))
 );
 
 create index if not exists profiles_city_idx on public.profiles (city);
@@ -450,5 +452,16 @@ drop function if exists public._seed_athlete(
 -- MVP: allow completing onboarding without photos (Storage / picker may fail on device).
 alter table public.profiles
   drop constraint if exists profiles_photos_min_when_complete;
+
+-- ========== 20241218000006_show_me_preference.sql ==========
+alter table public.profiles
+  add column if not exists show_me text not null default 'everyone';
+
+alter table public.profiles
+  drop constraint if exists profiles_show_me_check;
+
+alter table public.profiles
+  add constraint profiles_show_me_check
+  check (show_me in ('everyone', 'women', 'men'));
 
 commit;

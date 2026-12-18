@@ -155,7 +155,10 @@ class AppState extends ChangeNotifier {
   Future<void> refreshDeck() async {
     final uid = userId;
     if (uid == null) return;
-    deck = await _profiles.fetchDiscoverDeck(selfId: uid);
+    deck = await _profiles.fetchDiscoverDeck(
+      selfId: uid,
+      showMe: me?.showMe,
+    );
     deck.removeWhere(
       (p) => likedIds.contains(p.id) || passedIds.contains(p.id),
     );
@@ -184,7 +187,13 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateMe(AthleteProfile profile) async {
     me = await _profiles.upsertProfile(profile);
-    notifyListeners();
+    await refreshDeck();
+  }
+
+  Future<void> updateShowMe(String showMe) async {
+    final current = me;
+    if (current == null) return;
+    await updateMe(current.copyWith(showMe: showMe));
   }
 
   Future<void> signOut() async {

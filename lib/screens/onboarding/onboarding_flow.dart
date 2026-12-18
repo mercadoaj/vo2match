@@ -5,8 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../models/discover_show_me.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
+import '../../widgets/show_me_picker.dart';
 import '../../widgets/sport_chips.dart';
 
 class OnboardingFlow extends StatefulWidget {
@@ -29,6 +31,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   DateTime? _raceDate;
   bool _ageConfirmed = false;
   String? _gender;
+  String _showMe = DiscoverShowMe.everyone;
   final Set<String> _sports = {};
   final List<String> _photos = [];
   bool _saving = false;
@@ -49,6 +52,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ? null
           : me.birthDate;
       _gender = me.gender;
+      _showMe = DiscoverShowMe.normalize(me.showMe);
       if (me.vo2max != null) _vo2.text = me.vo2max!.toString();
       _race.text = me.raceName ?? '';
       _raceDate = me.raceDate;
@@ -215,6 +219,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         raceName: _race.text.trim().isEmpty ? null : _race.text.trim(),
         raceDate: _raceDate,
         photoUrls: List.of(_photos),
+        showMe: _showMe,
         onboardingComplete: true,
       );
       await widget.appState.completeOnboarding(draft);
@@ -545,7 +550,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Fitness signals', style: Theme.of(context).textTheme.headlineSmall),
+        Text('Discover preferences', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(
+          'Choose who appears in your swipe deck. You can change this anytime on Me.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Vo2Colors.inkSoft,
+              ),
+        ),
+        const SizedBox(height: 16),
+        ShowMePicker(
+          value: _showMe,
+          onChanged: (v) => setState(() => _showMe = v),
+        ),
+        const SizedBox(height: 28),
+        Text('Fitness signals', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
           'Optional — VO₂max and an upcoming race help others find pace partners.',

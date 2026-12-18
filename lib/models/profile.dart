@@ -1,3 +1,5 @@
+import 'discover_show_me.dart';
+
 class AthleteProfile {
   const AthleteProfile({
     required this.id,
@@ -11,6 +13,7 @@ class AthleteProfile {
     this.raceName,
     this.raceDate,
     this.photoUrls = const [],
+    this.showMe = DiscoverShowMe.everyone,
     this.onboardingComplete = false,
   });
 
@@ -25,6 +28,8 @@ class AthleteProfile {
   final String? raceName;
   final DateTime? raceDate;
   final List<String> photoUrls;
+  /// Discover filter: women | men | everyone (see [DiscoverShowMe]).
+  final String showMe;
   final bool onboardingComplete;
 
   int get age {
@@ -54,6 +59,7 @@ class AthleteProfile {
     DateTime? raceDate,
     bool clearRaceDate = false,
     List<String>? photoUrls,
+    String? showMe,
     bool? onboardingComplete,
   }) {
     return AthleteProfile(
@@ -68,6 +74,7 @@ class AthleteProfile {
       raceName: clearRaceName ? null : (raceName ?? this.raceName),
       raceDate: clearRaceDate ? null : (raceDate ?? this.raceDate),
       photoUrls: photoUrls ?? this.photoUrls,
+      showMe: DiscoverShowMe.normalize(showMe ?? this.showMe),
       onboardingComplete: onboardingComplete ?? this.onboardingComplete,
     );
   }
@@ -84,6 +91,7 @@ class AthleteProfile {
         'race_name': raceName,
         'race_date': raceDate?.toIso8601String().split('T').first,
         'photo_urls': photoUrls,
+        'show_me': DiscoverShowMe.normalize(showMe),
         'onboarding_complete': onboardingComplete,
       };
 
@@ -115,6 +123,7 @@ class AthleteProfile {
       photoUrls: photosRaw is List
           ? photosRaw.map((e) => e.toString()).toList()
           : const [],
+      showMe: DiscoverShowMe.normalize(row['show_me']?.toString()),
       onboardingComplete: (row['onboarding_complete'] as bool?) ?? false,
     );
   }

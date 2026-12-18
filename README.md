@@ -9,9 +9,9 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 
 - Phone OTP auth (Supabase Auth)
 - Profiles + Storage (max 5 photos; optional during onboarding for MVP)
-- Onboarding: 18+, multi-select sport chip blocks, optional photos / VO₂max + race, Cebu City
-- Me screen; bottom nav **Discover · Matches · Me**
-- Discover swipe deck with like/pass writes + empty state
+- Onboarding: 18+, multi-select sport chip blocks, Discover show-me (women / men / everyone), optional photos / VO₂max + race, Cebu City
+- Me screen (edit show-me); bottom nav **Discover · Matches · Me**
+- Discover swipe deck filtered by show-me preference + like/pass writes + empty state
 - Seed: 20 Cebu athletes (10F / 10M)
 - Sport chips are multi-select and **shown** on Discover cards and Me
 
