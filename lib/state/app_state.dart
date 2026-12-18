@@ -1,0 +1,202 @@
+import 'package:flutter/foundation.dart';
+
+import '../config/env.dart';
+import '../data/cebu_seed.dart';
+import '../models/profile.dart';
+import '../services/auth_service.dart';
+import '../services/profile_service.dart';
+import '../services/supabase_bootstrap.dart';
+
+enum AppRouteGate { splash, auth, onboarding, home }
+
+class AppState extends ChangeNotifier {
+  AppState({
+    AuthService? authService,
+    ProfileService? profileService,
+  })  : _auth = authService ?? AuthService(),
+        _profiles = profileService ?? ProfileService();
+
+  final AuthService _auth;
+  final ProfileService _profiles;
+
+  bool booting = true;
+  bool busy = false;
+  String? error;
+  String? pendingPhone;
+  bool demoSignedIn = false;
+
+  AthleteProfile? me;
+  List<AthleteProfile> deck = [];
+  final Set<String> likedIds = {};
+  final Set<String> passedIds = {};
+
+  AppRouteGate get gate {
+    if (booting) return AppRouteGate.splash;
+    if (!_isSignedIn) return AppRouteGate.auth;
+    if (me == null || !me!.onboardingComplete) return AppRouteGate.onboarding;
+    return AppRouteGate.home;
+  }
+
+  bool get _isSignedIn {
+    if (AppEnv.demoMode && demoSignedIn) return true;
+    return _auth.session != null;
+  }
+
+  String? get userId {
+    if (AppEnv.demoMode && demoSignedIn) return me?.id ?? 'demo-self';
+    return _auth.user?.id;
+  }
+
+  Future<void> bootstrap() async {
+    booting = true;
+    notifyListeners();
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!AppEnv.demoMode && SupabaseBootstrap.initialized) {
+        final uid = _auth.user?.id;
+        if (uid != null) {
+          me = await _profiles.fetchMyProfile(uid);
+          if (me?.onboardingComplete == true) {
+            await refreshDeck();
+          }
+        }
+      }
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      booting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> sendOtp(String phone) async {
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      pendingPhone = phone;
+      await _auth.sendPhoneOtp(phone);
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verifyOtp(String token) async {
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      final phone = pendingPhone;
+      if (phone == null) throw StateError('Missing phone number.');
+
+      if (AppEnv.demoMode) {
+        if (token.trim().length < 4) {
+          throw StateError('Enter the 6-digit code (any digits in demo).');
+        }
+        demoSignedIn = true;
+        me = demoSelfProfile().copyWith(onboardingComplete: false, sports: const []);
+        notifyListeners();
+        return;
+      }
+
+      await _auth.verifyPhoneOtp(e164Phone: phone, token: token);
+      final uid = _auth.user?.id;
+      if (uid == null) throw StateError('Auth succeeded but no user id.');
+      me = await _profiles.fetchMyProfile(uid) ??
+          AthleteProfile(
+            id: uid,
+            displayName: '',
+            birthDate: DateTime(2000, 1, 1),
+            sports: const [],
+          );
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> completeOnboarding(AthleteProfile draft) async {
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      final uid = userId;
+      if (uid == null) throw StateError('Not signed in.');
+      if (draft.sports.isEmpty) {
+        throw StateError('Pick at least one sport chip.');
+      }
+      if (draft.photoUrls.isEmpty) {
+        throw StateError('Add at least one photo (max 5).');
+      }
+      final ageCutoff = DateTime.now().subtract(const Duration(days: 365 * 18));
+      if (draft.birthDate.isAfter(ageCutoff)) {
+        throw StateError('You must be 18 or older.');
+      }
+
+      final saved = draft.copyWith(id: uid, onboardingComplete: true);
+      me = await _profiles.upsertProfile(saved);
+      await refreshDeck();
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshDeck() async {
+    final uid = userId;
+    if (uid == null) return;
+    deck = await _profiles.fetchDiscoverDeck(selfId: uid);
+    deck.removeWhere(
+      (p) => likedIds.contains(p.id) || passedIds.contains(p.id),
+    );
+    notifyListeners();
+  }
+
+  Future<void> swipe({
+    required AthleteProfile target,
+    required bool liked,
+  }) async {
+    final uid = userId;
+    if (uid == null) return;
+    if (liked) {
+      likedIds.add(target.id);
+    } else {
+      passedIds.add(target.id);
+    }
+    deck = deck.where((p) => p.id != target.id).toList();
+    notifyListeners();
+    await _profiles.recordSwipe(
+      swiperId: uid,
+      targetId: target.id,
+      direction: liked ? 'like' : 'pass',
+    );
+  }
+
+  Future<void> updateMe(AthleteProfile profile) async {
+    me = await _profiles.upsertProfile(profile);
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+    demoSignedIn = false;
+    me = null;
+    deck = [];
+    likedIds.clear();
+    passedIds.clear();
+    pendingPhone = null;
+    notifyListeners();
+  }
+
+  ProfileService get profiles => _profiles;
+}

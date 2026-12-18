@@ -1,0 +1,209 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_card_swiper/flutter_card_swiper.dart';
+
+import '../../config/theme.dart';
+import '../../models/profile.dart';
+import '../../state/app_state.dart';
+import '../../widgets/profile_card.dart';
+
+class DiscoverScreen extends StatefulWidget {
+  const DiscoverScreen({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<DiscoverScreen> createState() => _DiscoverScreenState();
+}
+
+class _DiscoverScreenState extends State<DiscoverScreen> {
+  final _controller = CardSwiperController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<bool> _onSwipe(
+    int previousIndex,
+    int? currentIndex,
+    CardSwiperDirection direction,
+  ) async {
+    final deck = widget.appState.deck;
+    if (previousIndex < 0 || previousIndex >= deck.length) return false;
+    final target = deck[previousIndex];
+    final liked = direction == CardSwiperDirection.right;
+    await widget.appState.swipe(target: target, liked: liked);
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.appState,
+      builder: (context, _) {
+        final deck = widget.appState.deck;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Discover'),
+            actions: [
+              IconButton(
+                tooltip: 'Refresh',
+                onPressed: () => widget.appState.refreshDeck(),
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: deck.isEmpty
+                  ? const _EmptyDeck()
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: CardSwiper(
+                            key: ValueKey(deck.map((e) => e.id).join(',')),
+                            controller: _controller,
+                            cardsCount: deck.length,
+                            numberOfCardsDisplayed:
+                                deck.length < 3 ? deck.length : 3,
+                            isLoop: false,
+                            padding: EdgeInsets.zero,
+                            onSwipe: _onSwipe,
+                            cardBuilder: (
+                              context,
+                              index,
+                              horizontalThresholdPercentage,
+                              verticalThresholdPercentage,
+                            ) {
+                              return DiscoverProfileCard(profile: deck[index]);
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _ActionRow(
+                          onPass: () =>
+                              _controller.swipe(CardSwiperDirection.left),
+                          onLike: () =>
+                              _controller.swipe(CardSwiperDirection.right),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.onPass, required this.onLike});
+
+  final VoidCallback onPass;
+  final VoidCallback onLike;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        _RoundAction(
+          color: Vo2Colors.inkSoft,
+          icon: Icons.close,
+          label: 'Pass',
+          onTap: onPass,
+        ),
+        _RoundAction(
+          color: Vo2Colors.heart,
+          icon: Icons.favorite,
+          label: 'Like',
+          onTap: onLike,
+        ),
+      ],
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.color,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Material(
+          color: color,
+          shape: const CircleBorder(),
+          elevation: 2,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 64,
+              height: 64,
+              child: Icon(icon, color: Colors.white, size: 30),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+      ],
+    );
+  }
+}
+
+class _EmptyDeck extends StatelessWidget {
+  const _EmptyDeck();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.directions_run, size: 64, color: Vo2Colors.heart),
+            const SizedBox(height: 16),
+            Text(
+              'No more athletes nearby',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'You’ve swiped through the Cebu deck for now. Check back later or refresh.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Vo2Colors.inkSoft,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Helper for tests / screenshots — expose card with known profile.
+class DiscoverCardPreview extends StatelessWidget {
+  const DiscoverCardPreview({super.key, required this.profile});
+  final AthleteProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return DiscoverProfileCard(profile: profile);
+  }
+}
