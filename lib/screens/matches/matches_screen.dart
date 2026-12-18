@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import '../../config/theme.dart';
 import '../../models/match_entry.dart';
 import '../../state/app_state.dart';
-import '../chat/chat_stub_screen.dart';
+import '../chat/chat_screen.dart';
 
 class MatchesScreen extends StatelessWidget {
   const MatchesScreen({super.key, required this.appState});
@@ -15,7 +15,7 @@ class MatchesScreen extends StatelessWidget {
   void _openChat(BuildContext context, MatchEntry match) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatStubScreen(match: match),
+        builder: (_) => ChatScreen(appState: appState, match: match),
       ),
     );
   }
@@ -26,6 +26,7 @@ class MatchesScreen extends StatelessWidget {
       animation: appState,
       builder: (context, _) {
         final items = appState.matches;
+        final selfId = appState.userId;
         return Scaffold(
           appBar: AppBar(
             title: const Text('Matches'),
@@ -49,6 +50,7 @@ class MatchesScreen extends StatelessWidget {
                     itemBuilder: (context, index) {
                       final match = items[index];
                       final other = match.other;
+                      final preview = _previewText(match, selfId);
                       return Material(
                         color: Vo2Colors.surface,
                         borderRadius: BorderRadius.circular(16),
@@ -81,27 +83,47 @@ class MatchesScreen extends StatelessWidget {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        '${other.displayName}, ${other.age}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${other.displayName}, ${other.age}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: match.hasUnread
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ),
+                                          if (match.hasUnread)
+                                            _UnreadBadge(
+                                              count: match.unreadCount,
+                                            ),
+                                        ],
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        other.sports.take(3).join(' · '),
-                                        maxLines: 1,
+                                        preview,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: Theme.of(context)
                                             .textTheme
                                             .bodySmall
                                             ?.copyWith(
-                                              color: Vo2Colors.inkSoft,
+                                              color: match.hasUnread
+                                                  ? Vo2Colors.ink
+                                                  : Vo2Colors.inkSoft,
+                                              fontWeight: match.hasUnread
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
                                             ),
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
-                                        'Matched ${DateFormat.MMMd().add_jm().format(match.createdAt.toLocal())}',
+                                        _timeLabel(match),
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelMedium
@@ -112,8 +134,9 @@ class MatchesScreen extends StatelessWidget {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 6),
                                 const Icon(
-                                  Icons.chat_bubble_outline,
+                                  Icons.chevron_right,
                                   color: Vo2Colors.inkSoft,
                                 ),
                               ],
@@ -126,6 +149,51 @@ class MatchesScreen extends StatelessWidget {
                 ),
         );
       },
+    );
+  }
+
+  String _previewText(MatchEntry match, String? selfId) {
+    final body = match.lastMessageBody?.trim();
+    if (body == null || body.isEmpty) {
+      return 'Say hi — start the chat';
+    }
+    final mine =
+        selfId != null && match.lastMessageSenderId == selfId;
+    return mine ? 'You: $body' : body;
+  }
+
+  String _timeLabel(MatchEntry match) {
+    final at = match.lastMessageAt ?? match.createdAt;
+    if (match.lastMessageAt == null) {
+      return 'Matched ${DateFormat.MMMd().add_jm().format(at.toLocal())}';
+    }
+    return DateFormat.MMMd().add_jm().format(at.toLocal());
+  }
+}
+
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count > 99 ? '99+' : '$count';
+    return Container(
+      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: Vo2Colors.heart,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+      ),
     );
   }
 }

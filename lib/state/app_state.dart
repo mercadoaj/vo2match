@@ -5,9 +5,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/env.dart';
 import '../data/cebu_seed.dart';
+import '../models/chat_message.dart';
 import '../models/match_entry.dart';
 import '../models/profile.dart';
 import '../services/auth_service.dart';
+import '../services/chat_service.dart';
 import '../services/profile_service.dart';
 import '../services/supabase_bootstrap.dart';
 
@@ -17,11 +19,14 @@ class AppState extends ChangeNotifier {
   AppState({
     AuthService? authService,
     ProfileService? profileService,
+    ChatService? chatService,
   })  : _auth = authService ?? AuthService(),
-        _profiles = profileService ?? ProfileService();
+        _profiles = profileService ?? ProfileService(),
+        _chat = chatService ?? ChatService();
 
   final AuthService _auth;
   final ProfileService _profiles;
+  final ChatService _chat;
 
   bool booting = true;
   bool busy = false;
@@ -36,7 +41,11 @@ class AppState extends ChangeNotifier {
   final Set<String> likedIds = {};
   final Set<String> passedIds = {};
 
+  /// Match currently open in ChatScreen (suppresses unread bump).
+  String? activeChatMatchId;
+
   RealtimeChannel? _matchesChannel;
+  RealtimeChannel? _messagesChannel;
 
   AppRouteGate get gate {
     if (booting) return AppRouteGate.splash;
@@ -55,6 +64,12 @@ class AppState extends ChangeNotifier {
     return _auth.user?.id;
   }
 
+  int get totalUnread =>
+      matches.fold<int>(0, (sum, m) => sum + m.unreadCount);
+
+  ChatService get chat => _chat;
+  ProfileService get profiles => _profiles;
+
   Future<void> bootstrap() async {
     booting = true;
     notifyListeners();
@@ -68,6 +83,7 @@ class AppState extends ChangeNotifier {
             await refreshDeck();
             await refreshMatches();
             _subscribeMatches(uid);
+            _subscribeMessages(uid);
           }
         }
       }
@@ -155,6 +171,7 @@ class AppState extends ChangeNotifier {
       await refreshDeck();
       await refreshMatches();
       _subscribeMatches(uid);
+      _subscribeMessages(uid);
     } catch (e) {
       error = e.toString();
       rethrow;
@@ -180,8 +197,35 @@ class AppState extends ChangeNotifier {
   Future<void> refreshMatches() async {
     final uid = userId;
     if (uid == null) return;
-    matches = await _profiles.fetchMatches(uid);
+    final base = await _profiles.fetchMatches(uid);
+    matches = await _enrichMatches(base, uid);
     notifyListeners();
+  }
+
+  Future<List<MatchEntry>> _enrichMatches(
+    List<MatchEntry> base,
+    String selfId,
+  ) async {
+    final enriched = <MatchEntry>[];
+    for (final m in base) {
+      final latest = await _chat.latestMessage(m.id);
+      final unread = await _chat.unreadCount(matchId: m.id, selfId: selfId);
+      enriched.add(
+        m.copyWith(
+          lastMessageBody: latest?.body,
+          lastMessageAt: latest?.createdAt,
+          lastMessageSenderId: latest?.senderId,
+          unreadCount: unread,
+          clearLastMessage: latest == null,
+        ),
+      );
+    }
+    enriched.sort((a, b) {
+      final aAt = a.lastMessageAt ?? a.createdAt;
+      final bAt = b.lastMessageAt ?? b.createdAt;
+      return bAt.compareTo(aAt);
+    });
+    return enriched;
   }
 
   /// Like / pass. Returns a match when the like is mutual.
@@ -216,6 +260,67 @@ class AppState extends ChangeNotifier {
   void clearPendingCelebration() {
     if (pendingCelebration == null) return;
     pendingCelebration = null;
+    notifyListeners();
+  }
+
+  void setActiveChatMatchId(String? matchId) {
+    activeChatMatchId = matchId;
+  }
+
+  Future<ChatMessage> sendChatMessage({
+    required String matchId,
+    required String body,
+  }) async {
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in.');
+    final msg = await _chat.sendMessage(
+      matchId: matchId,
+      senderId: uid,
+      body: body,
+    );
+    onChatMessage(msg);
+    return msg;
+  }
+
+  Future<void> markMatchRead(String matchId) async {
+    final uid = userId;
+    if (uid == null) return;
+    await _chat.markRead(matchId: matchId, userId: uid);
+    matches = [
+      for (final m in matches)
+        if (m.id == matchId) m.copyWith(unreadCount: 0) else m,
+    ];
+    notifyListeners();
+  }
+
+  /// Updates Matches list preview / unread when a message lands.
+  void onChatMessage(ChatMessage msg) {
+    final uid = userId;
+    final idx = matches.indexWhere((m) => m.id == msg.matchId);
+    if (idx < 0) {
+      // Unknown match — refresh list opportunistically.
+      unawaited(refreshMatches());
+      return;
+    }
+    final current = matches[idx];
+    final viewing = activeChatMatchId == msg.matchId;
+    final fromOther = uid != null && msg.senderId != uid;
+    final nextUnread = viewing
+        ? 0
+        : fromOther
+            ? current.unreadCount + 1
+            : current.unreadCount;
+
+    final updated = current.copyWith(
+      lastMessageBody: msg.body,
+      lastMessageAt: msg.createdAt,
+      lastMessageSenderId: msg.senderId,
+      unreadCount: nextUnread,
+    );
+    matches = [
+      updated,
+      ...matches.where((m) => m.id != msg.matchId),
+    ];
     notifyListeners();
   }
 
@@ -256,6 +361,34 @@ class AppState extends ChangeNotifier {
               pendingCelebration = entry;
             }
             notifyListeners();
+          },
+        )
+        .subscribe();
+  }
+
+  void _subscribeMessages(String uid) {
+    if (AppEnv.demoMode) return;
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) return;
+
+    unawaited(_messagesChannel?.unsubscribe());
+    _messagesChannel = client
+        .channel('messages-inbox-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          callback: (payload) {
+            final msg = ChatMessage.fromRow(
+              Map<String, dynamic>.from(payload.newRecord),
+            );
+            // Skip if we don't participate in this match yet (RLS should
+            // already filter; still guard against race).
+            if (!matches.any((m) => m.id == msg.matchId)) {
+              unawaited(refreshMatches());
+              return;
+            }
+            onChatMessage(msg);
           },
         )
         .subscribe();
@@ -315,6 +448,7 @@ class AppState extends ChangeNotifier {
       if (AppEnv.demoMode) {
         matches = [];
         pendingCelebration = null;
+        _chat.clearDemo();
       }
       await refreshDeck();
       if (!AppEnv.demoMode) {
@@ -331,18 +465,20 @@ class AppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     await _matchesChannel?.unsubscribe();
+    await _messagesChannel?.unsubscribe();
     _matchesChannel = null;
+    _messagesChannel = null;
     await _auth.signOut();
     demoSignedIn = false;
     me = null;
     deck = [];
     matches = [];
     pendingCelebration = null;
+    activeChatMatchId = null;
     likedIds.clear();
     passedIds.clear();
     pendingPhone = null;
+    _chat.clearDemo();
     notifyListeners();
   }
-
-  ProfileService get profiles => _profiles;
 }
