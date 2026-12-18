@@ -3,8 +3,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'config/theme.dart';
 import 'data/cebu_seed.dart';
+import 'models/chat_message.dart';
 import 'models/match_entry.dart';
-import 'screens/chat/chat_stub_screen.dart';
 import 'screens/discover/discover_screen.dart';
 import 'screens/matches/match_celebration.dart';
 import 'widgets/sport_chips.dart';
@@ -49,9 +49,9 @@ class _ScreenshotHomeState extends State<ScreenshotHome> {
     'Sport chips',
     'Discover',
     'Match celebration',
-    'Matches list',
+    'Matches unread',
     'Edit profile',
-    'Chat stub',
+    'Chat thread',
   ];
 
   @override
@@ -70,9 +70,9 @@ class _ScreenshotHomeState extends State<ScreenshotHome> {
         0 => const _ChipsShot(),
         1 => _DeckShot(),
         2 => _CelebrationShot(),
-        3 => _MatchesShot(),
+        3 => _MatchesUnreadShot(),
         4 => const _EditShot(),
-        _ => _ChatShot(),
+        _ => _ChatThreadShot(),
       },
     );
   }
@@ -157,7 +157,7 @@ class _CelebrationShot extends StatelessWidget {
   }
 }
 
-class _MatchesShot extends StatelessWidget {
+class _MatchesUnreadShot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = cebuSeedAthletes().take(4).toList();
@@ -167,6 +167,12 @@ class _MatchesShot extends StatelessWidget {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final other = items[index];
+        final unread = index == 0 ? 2 : 0;
+        final preview = index == 0
+            ? 'Hyrox partner drills this weekend?'
+            : index == 1
+                ? 'You: Morning loop at Ayala?'
+                : 'Say hi — start the chat';
         return Material(
           color: Vo2Colors.surface,
           borderRadius: BorderRadius.circular(16),
@@ -188,20 +194,64 @@ class _MatchesShot extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${other.displayName}, ${other.age}',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${other.displayName}, ${other.age}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    fontWeight: unread > 0
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                          if (unread > 0)
+                            Container(
+                              constraints: const BoxConstraints(
+                                minWidth: 22,
+                                minHeight: 22,
+                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              decoration: BoxDecoration(
+                                color: Vo2Colors.heart,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '$unread',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        other.sports.take(3).join(' · '),
+                        preview,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Vo2Colors.inkSoft,
+                              color: unread > 0
+                                  ? Vo2Colors.ink
+                                  : Vo2Colors.inkSoft,
+                              fontWeight: unread > 0
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                             ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Matched just now',
+                        unread > 0 ? 'Just now' : 'Matched just now',
                         style: Theme.of(context).textTheme.labelMedium?.copyWith(
                               color: Vo2Colors.heart,
                             ),
@@ -209,7 +259,7 @@ class _MatchesShot extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chat_bubble_outline, color: Vo2Colors.inkSoft),
+                const Icon(Icons.chevron_right, color: Vo2Colors.inkSoft),
               ],
             ),
           ),
@@ -268,14 +318,142 @@ class _EditShot extends StatelessWidget {
   }
 }
 
-class _ChatShot extends StatelessWidget {
+class _ChatThreadShot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final match = MatchEntry(
-      id: 'shot-chat',
-      other: cebuSeedAthletes().first,
-      createdAt: DateTime.now(),
+    final other = cebuSeedAthletes().first;
+    final now = DateTime.now();
+    final messages = [
+      ChatMessage(
+        id: '1',
+        matchId: 'shot',
+        senderId: other.id,
+        body: 'Matched! Want to pace a 10k this weekend?',
+        createdAt: now.subtract(const Duration(minutes: 18)),
+      ),
+      ChatMessage(
+        id: '2',
+        matchId: 'shot',
+        senderId: 'demo-self',
+        body: 'I’m in — Ayala sunrise loop?',
+        createdAt: now.subtract(const Duration(minutes: 12)),
+      ),
+      ChatMessage(
+        id: '3',
+        matchId: 'shot',
+        senderId: other.id,
+        body: 'Perfect. Bring the VO₂ energy.',
+        createdAt: now.subtract(const Duration(minutes: 4)),
+      ),
+    ];
+
+    return Column(
+      children: [
+        Material(
+          color: Vo2Colors.cream,
+          child: ListTile(
+            leading: ClipOval(
+              child: Image.network(
+                other.primaryPhoto,
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
+              ),
+            ),
+            title: Text(
+              other.displayName,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            subtitle: Text(
+              other.sports.take(2).join(' · '),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Vo2Colors.inkSoft,
+                  ),
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            itemCount: messages.length,
+            itemBuilder: (context, index) {
+              final msg = messages[index];
+              final mine = msg.senderId == 'demo-self';
+              final bg = mine ? Vo2Colors.heart : Vo2Colors.surface;
+              final fg = mine ? Colors.white : Vo2Colors.ink;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Align(
+                  alignment:
+                      mine ? Alignment.centerRight : Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: bg,
+                        borderRadius: BorderRadius.only(
+                          topLeft: const Radius.circular(16),
+                          topRight: const Radius.circular(16),
+                          bottomLeft: Radius.circular(mine ? 16 : 4),
+                          bottomRight: Radius.circular(mine ? 4 : 16),
+                        ),
+                        border: mine ? null : Border.all(color: Vo2Colors.line),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          msg.body,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: fg,
+                                    height: 1.35,
+                                  ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Material(
+          color: Vo2Colors.surface,
+          elevation: 6,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    readOnly: true,
+                    controller: TextEditingController(text: ''),
+                    decoration: const InputDecoration(
+                      hintText: 'Message…',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filled(
+                  onPressed: null,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Vo2Colors.heart,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.send_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
-    return ChatStubScreen(match: match);
   }
 }

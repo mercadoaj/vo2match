@@ -5,7 +5,7 @@ import '../../config/theme.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
 import '../../widgets/profile_card.dart';
-import '../chat/chat_stub_screen.dart';
+import '../chat/chat_screen.dart';
 import '../matches/match_celebration.dart';
 
 class DiscoverScreen extends StatefulWidget {
@@ -53,7 +53,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (openChat == true) {
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => ChatStubScreen(match: pending),
+            builder: (_) => ChatScreen(
+              appState: widget.appState,
+              match: pending,
+            ),
           ),
         );
       }

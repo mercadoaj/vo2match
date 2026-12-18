@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../config/theme.dart';
 import '../../state/app_state.dart';
 import '../discover/discover_screen.dart';
 import '../matches/matches_screen.dart';
@@ -34,34 +35,58 @@ class _HomeShellState extends State<HomeShell> {
       MeScreen(appState: widget.appState),
     ];
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) {
-          setState(() => _index = i);
-          if (i == 1) {
-            widget.appState.refreshMatches();
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Discover',
+    return AnimatedBuilder(
+      animation: widget.appState,
+      builder: (context, _) {
+        final unread = widget.appState.totalUnread;
+        return Scaffold(
+          body: IndexedStack(index: _index, children: pages),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) {
+              setState(() => _index = i);
+              if (i == 1) {
+                widget.appState.refreshMatches();
+              }
+            },
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.explore_outlined),
+                selectedIcon: Icon(Icons.explore),
+                label: 'Discover',
+              ),
+              NavigationDestination(
+                icon: _MatchesIcon(unread: unread, selected: false),
+                selectedIcon: _MatchesIcon(unread: unread, selected: true),
+                label: 'Matches',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Me',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite),
-            label: 'Matches',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Me',
-          ),
-        ],
-      ),
+        );
+      },
+    );
+  }
+}
+
+class _MatchesIcon extends StatelessWidget {
+  const _MatchesIcon({required this.unread, required this.selected});
+
+  final int unread;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(selected ? Icons.favorite : Icons.favorite_border);
+    if (unread <= 0) return icon;
+    return Badge(
+      backgroundColor: Vo2Colors.heart,
+      label: Text(unread > 99 ? '99+' : '$unread'),
+      child: icon,
     );
   }
 }
