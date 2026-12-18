@@ -6,6 +6,7 @@ import '../../config/theme.dart';
 import '../../models/match_entry.dart';
 import '../../state/app_state.dart';
 import '../chat/chat_screen.dart';
+import '../profile/other_profile_screen.dart';
 
 class MatchesScreen extends StatelessWidget {
   const MatchesScreen({super.key, required this.appState});
@@ -16,6 +17,18 @@ class MatchesScreen extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatScreen(appState: appState, match: match),
+      ),
+    );
+  }
+
+  void _openProfile(BuildContext context, MatchEntry match) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OtherProfileScreen(
+          appState: appState,
+          profile: match.other,
+          matchId: match.id,
+        ),
       ),
     );
   }
@@ -57,6 +70,7 @@ class MatchesScreen extends StatelessWidget {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
                           onTap: () => _openChat(context, match),
+                          onLongPress: () => _openProfile(context, match),
                           child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: Row(

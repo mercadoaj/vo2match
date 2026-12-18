@@ -11,6 +11,7 @@ import '../models/profile.dart';
 import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 import '../services/profile_service.dart';
+import '../services/safety_service.dart';
 import '../services/supabase_bootstrap.dart';
 
 enum AppRouteGate { splash, auth, onboarding, home }
@@ -20,13 +21,16 @@ class AppState extends ChangeNotifier {
     AuthService? authService,
     ProfileService? profileService,
     ChatService? chatService,
+    SafetyService? safetyService,
   })  : _auth = authService ?? AuthService(),
         _profiles = profileService ?? ProfileService(),
-        _chat = chatService ?? ChatService();
+        _chat = chatService ?? ChatService(),
+        _safety = safetyService ?? SafetyService();
 
   final AuthService _auth;
   final ProfileService _profiles;
   final ChatService _chat;
+  final SafetyService _safety;
 
   bool booting = true;
   bool busy = false;
@@ -40,6 +44,7 @@ class AppState extends ChangeNotifier {
   MatchEntry? pendingCelebration;
   final Set<String> likedIds = {};
   final Set<String> passedIds = {};
+  final Set<String> blockedIds = {};
 
   /// Match currently open in ChatScreen (suppresses unread bump).
   String? activeChatMatchId;
@@ -69,6 +74,7 @@ class AppState extends ChangeNotifier {
 
   ChatService get chat => _chat;
   ProfileService get profiles => _profiles;
+  SafetyService get safety => _safety;
 
   Future<void> bootstrap() async {
     booting = true;
@@ -184,12 +190,17 @@ class AppState extends ChangeNotifier {
   Future<void> refreshDeck() async {
     final uid = userId;
     if (uid == null) return;
+    await _reloadBlocked(uid);
     deck = await _profiles.fetchDiscoverDeck(
       selfId: uid,
       showMe: me?.showMe,
+      excludeIds: blockedIds,
     );
     deck.removeWhere(
-      (p) => likedIds.contains(p.id) || passedIds.contains(p.id),
+      (p) =>
+          likedIds.contains(p.id) ||
+          passedIds.contains(p.id) ||
+          blockedIds.contains(p.id),
     );
     notifyListeners();
   }
@@ -197,9 +208,18 @@ class AppState extends ChangeNotifier {
   Future<void> refreshMatches() async {
     final uid = userId;
     if (uid == null) return;
+    await _reloadBlocked(uid);
     final base = await _profiles.fetchMatches(uid);
-    matches = await _enrichMatches(base, uid);
+    final visible =
+        base.where((m) => !blockedIds.contains(m.other.id)).toList();
+    matches = await _enrichMatches(visible, uid);
     notifyListeners();
+  }
+
+  Future<void> _reloadBlocked(String uid) async {
+    blockedIds
+      ..clear()
+      ..addAll(await _safety.fetchBlockedIds(uid));
   }
 
   Future<List<MatchEntry>> _enrichMatches(
@@ -273,6 +293,20 @@ class AppState extends ChangeNotifier {
   }) async {
     final uid = userId;
     if (uid == null) throw StateError('Not signed in.');
+    MatchEntry? match;
+    for (final m in matches) {
+      if (m.id == matchId) {
+        match = m;
+        break;
+      }
+    }
+    final otherId = match?.other.id;
+    if (otherId != null) {
+      final blocked = await _safety.isBlockedEitherWay(a: uid, b: otherId);
+      if (blocked) {
+        throw StateError('You can’t message this person.');
+      }
+    }
     final msg = await _chat.sendMessage(
       matchId: matchId,
       senderId: uid,
@@ -280,6 +314,89 @@ class AppState extends ChangeNotifier {
     );
     onChatMessage(msg);
     return msg;
+  }
+
+  /// Block [targetId]: hide from Discover / Matches and refuse chat.
+  Future<void> blockUser(String targetId) async {
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in.');
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _safety.blockUser(blockerId: uid, blockedId: targetId);
+      await _applyLocalBlock(uid, targetId);
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Submit a report; optionally block in the same action.
+  Future<void> reportUser({
+    required String targetId,
+    required String reason,
+    String details = '',
+    bool alsoBlock = false,
+  }) async {
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in.');
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _safety.reportUser(
+        reporterId: uid,
+        reportedId: targetId,
+        reason: reason,
+        details: details,
+      );
+      if (alsoBlock) {
+        await _safety.blockUser(blockerId: uid, blockedId: targetId);
+        await _applyLocalBlock(uid, targetId);
+      }
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _applyLocalBlock(String uid, String targetId) async {
+    blockedIds.add(targetId);
+    // Pass-swipe so they stay out of the deck even if blocks lag.
+    await _profiles.recordSwipe(
+      swiperId: uid,
+      targetId: targetId,
+      direction: 'pass',
+    );
+    passedIds.add(targetId);
+    likedIds.remove(targetId);
+    deck = deck.where((p) => p.id != targetId).toList();
+    final removed = matches.where((m) => m.other.id == targetId).toList();
+    matches = matches.where((m) => m.other.id != targetId).toList();
+    for (final m in removed) {
+      _chat.clearDemoMatch(m.id);
+    }
+    if (pendingCelebration?.other.id == targetId) {
+      pendingCelebration = null;
+    }
+    if (activeChatMatchId != null &&
+        removed.any((m) => m.id == activeChatMatchId)) {
+      activeChatMatchId = null;
+    }
+  }
+
+  Future<bool> isChatBlocked(String otherId) async {
+    final uid = userId;
+    if (uid == null) return false;
+    if (blockedIds.contains(otherId)) return true;
+    return _safety.isBlockedEitherWay(a: uid, b: otherId);
   }
 
   Future<void> markMatchRead(String matchId) async {
@@ -477,8 +594,10 @@ class AppState extends ChangeNotifier {
     activeChatMatchId = null;
     likedIds.clear();
     passedIds.clear();
+    blockedIds.clear();
     pendingPhone = null;
     _chat.clearDemo();
+    _safety.clearDemo();
     notifyListeners();
   }
 }

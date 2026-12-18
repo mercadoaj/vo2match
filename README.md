@@ -5,7 +5,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 **Display name:** vo2match  
 **Tagline:** FIND YOUR PACE. FIND YOUR PEOPLE.
 
-## Phase 1–4
+## Phase 1–5
 
 - Phone OTP auth (Supabase Auth)
 - Profiles + Storage (max 5 photos; optional during onboarding for MVP)
@@ -15,6 +15,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 - Discover swipe deck filtered by show-me preference + like/pass writes + empty state
 - **Phase 3 Match:** mutual-like detection, celebration UI, Matches list (newest first)
 - **Phase 4 Chat:** thread per match, text send/receive via Supabase Realtime, persisted history, basic unread badges
+- **Phase 5 Safety:** Block + Report (reason taxonomy) from chat / other profile; blocked users leave Discover + Matches; messaging refused both ways (DB trigger + client)
 - Seed: 20 Cebu athletes (10F / 10M)
 - Sport chips are multi-select and **shown** on Discover cards and Me
 
@@ -31,6 +32,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
    - **Dashboard (no CLI token):** open SQL Editor, paste `supabase/manual_apply_all.sql`, Run.
    - **CLI:** `supabase login` → `supabase link --project-ref <ref>` → `supabase db push`
    Confirm Storage migration ran (`profile-photos` public bucket + upload policies). Without it, gallery picks can still work but uploads fail — onboarding allows **Skip**.
+   **Phase 5 only (if earlier SQL already applied):** paste just `supabase/migrations/20241218000010_blocks_reports.sql` in the SQL Editor and Run.
 3. Auth → Providers → enable **Phone** (required even when using test numbers).
 4. Optional local OTP without SMS: Auth → Phone → **Test Phone Numbers** — add an E.164 number + fixed code in the Dashboard. Keep those values in your gitignored `.env` comments or a private note; do not commit them. Test numbers bypass Twilio; production phones still need an SMS provider.
 5. Run:

@@ -11,6 +11,8 @@ import '../../models/chat_message.dart';
 import '../../models/match_entry.dart';
 import '../../services/supabase_bootstrap.dart';
 import '../../state/app_state.dart';
+import '../profile/other_profile_screen.dart';
+import '../safety/report_sheet.dart';
 
 /// Realtime text chat for one mutual match.
 class ChatScreen extends StatefulWidget {
@@ -35,6 +37,7 @@ class _ChatScreenState extends State<ChatScreen> {
   List<ChatMessage> _messages = [];
   bool _loading = true;
   bool _sending = false;
+  bool _blocked = false;
   String? _error;
   RealtimeChannel? _channel;
 
@@ -60,14 +63,19 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _bootstrap() async {
     widget.appState.setActiveChatMatchId(_match.id);
     try {
+      final blocked =
+          await widget.appState.isChatBlocked(_match.other.id);
       final msgs = await widget.appState.chat.fetchMessages(matchId: _match.id);
       if (!mounted) return;
       setState(() {
+        _blocked = blocked;
         _messages = msgs;
         _loading = false;
       });
-      await widget.appState.markMatchRead(_match.id);
-      _subscribe();
+      if (!blocked) {
+        await widget.appState.markMatchRead(_match.id);
+        _subscribe();
+      }
       _scrollToBottom(animate: false);
     } catch (e) {
       if (!mounted) return;
@@ -75,6 +83,86 @@ class _ChatScreenState extends State<ChatScreen> {
         _loading = false;
         _error = e.toString();
       });
+    }
+  }
+
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OtherProfileScreen(
+          appState: widget.appState,
+          profile: _match.other,
+          matchId: _match.id,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _block() async {
+    final name = _match.other.displayName;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Block $name?'),
+        content: const Text(
+          'They’ll leave Matches and Discover. Messaging stops both ways.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.appState.blockUser(_match.other.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$name blocked.')),
+      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _report() async {
+    final submission = await showReportSheet(
+      context,
+      displayName: _match.other.displayName,
+    );
+    if (submission == null || !mounted) return;
+    try {
+      await widget.appState.reportUser(
+        targetId: _match.other.id,
+        reason: submission.reason,
+        details: submission.details,
+        alsoBlock: submission.alsoBlock,
+      );
+      if (!mounted) return;
+      final name = _match.other.displayName;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            submission.alsoBlock
+                ? 'Report submitted. $name was also blocked.'
+                : 'Report submitted. Thanks for keeping vo2match safe.',
+          ),
+        ),
+      );
+      if (submission.alsoBlock) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
     }
   }
 
@@ -119,7 +207,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _send() async {
     final text = _controller.text;
-    if (text.trim().isEmpty || _sending) return;
+    if (text.trim().isEmpty || _sending || _blocked) return;
     setState(() {
       _sending = true;
       _error = null;
@@ -167,32 +255,55 @@ class _ChatScreenState extends State<ChatScreen> {
     final other = _match.other;
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            ClipOval(
-              child: other.primaryPhoto.isEmpty
-                  ? Container(
-                      width: 36,
-                      height: 36,
-                      color: Vo2Colors.creamDeep,
-                      child: const Icon(Icons.person, size: 20),
-                    )
-                  : CachedNetworkImage(
-                      imageUrl: other.primaryPhoto,
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.cover,
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                other.displayName,
-                overflow: TextOverflow.ellipsis,
+        title: InkWell(
+          onTap: _openProfile,
+          borderRadius: BorderRadius.circular(8),
+          child: Row(
+            children: [
+              ClipOval(
+                child: other.primaryPhoto.isEmpty
+                    ? Container(
+                        width: 36,
+                        height: 36,
+                        color: Vo2Colors.creamDeep,
+                        child: const Icon(Icons.person, size: 20),
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: other.primaryPhoto,
+                        width: 36,
+                        height: 36,
+                        fit: BoxFit.cover,
+                      ),
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  other.displayName,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              switch (value) {
+                case 'profile':
+                  _openProfile();
+                case 'report':
+                  unawaited(_report());
+                case 'block':
+                  unawaited(_block());
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'profile', child: Text('View profile')),
+              PopupMenuItem(value: 'report', child: Text('Report')),
+              PopupMenuItem(value: 'block', child: Text('Block')),
+            ],
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -222,22 +333,38 @@ class _ChatScreenState extends State<ChatScreen> {
                         },
                       ),
           ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                _error!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Vo2Colors.heartDeep,
-                    ),
+          if (_blocked)
+            Material(
+              color: Vo2Colors.creamDeep,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Text(
+                  'You can’t message this person.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Vo2Colors.inkSoft,
+                      ),
+                ),
               ),
+            )
+          else ...[
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  _error!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Vo2Colors.heartDeep,
+                      ),
+                ),
+              ),
+            _Composer(
+              controller: _controller,
+              focusNode: _focus,
+              sending: _sending,
+              onSend: _send,
             ),
-          _Composer(
-            controller: _controller,
-            focusNode: _focus,
-            sending: _sending,
-            onSend: _send,
-          ),
+          ],
         ],
       ),
     );

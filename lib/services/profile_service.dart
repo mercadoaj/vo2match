@@ -19,8 +19,8 @@ class ProfileService {
     'a1000000-0000-4000-8000-000000000001', // Alya
     'a1000000-0000-4000-8000-000000000002', // Bea
     'a1000000-0000-4000-8000-000000000006', // Faith
-    'a1000000-0000-4000-8000-000000000011', // Kai
-    'a1000000-0000-4000-8000-000000000015', // Omar
+    'a1000000-0000-4000-8000-000000000011', // Ken
+    'a1000000-0000-4000-8000-000000000015', // Owen
   };
 
   /// In-memory demo matches (newest first).
@@ -135,13 +135,16 @@ class ProfileService {
   Future<List<AthleteProfile>> fetchDiscoverDeck({
     required String selfId,
     String? showMe,
+    Set<String> excludeIds = const {},
   }) async {
     final pref = DiscoverShowMe.normalize(showMe);
 
     List<AthleteProfile> applyFilters(List<AthleteProfile> raw) => raw
         .where(
           (p) =>
-              p.id != selfId && DiscoverShowMe.matches(pref, p.gender),
+              p.id != selfId &&
+              !excludeIds.contains(p.id) &&
+              DiscoverShowMe.matches(pref, p.gender),
         )
         .toList();
 
@@ -160,7 +163,8 @@ class ProfileService {
     final swipedIds = (swiped as List)
         .map((e) => (e as Map)['target_id'].toString())
         .toSet()
-      ..add(selfId);
+      ..add(selfId)
+      ..addAll(excludeIds);
 
     var query = client
         .from('profiles')
