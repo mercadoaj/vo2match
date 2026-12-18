@@ -1,9 +1,10 @@
-# Minimal Supabase project config placeholder.
-# Link with: supabase link --project-ref <your-ref>
-# Then: supabase db push
+# Minimal Supabase project config.
+# Link: supabase login && supabase link --project-ref auphtgphvkuggiopyewt
+# Push: supabase db push
+# No access token? Paste supabase/manual_apply_all.sql in the SQL Editor instead.
 
 [project]
-id = "vo2match"
+id = "auphtgphvkuggiopyewt"
 
 [auth]
 enable_signup = true

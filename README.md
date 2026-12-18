@@ -17,18 +17,31 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 
 ## Setup
 
-1. Copy `.env.example` → `.env` and fill:
-   - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
+1. Copy `.env.example` → `.env` (`.env` is gitignored) and fill:
+   - `SUPABASE_URL` — Project Settings → API
+   - `SUPABASE_ANON_KEY` — publishable `sb_publishable_…` **or** legacy anon JWT (`eyJ…`)
    - `DEMO_MODE=false` for real OTP
-2. Apply SQL under `supabase/migrations/` (CLI `supabase db push` or SQL editor).
-3. Enable **Phone** provider in Supabase Auth and configure an SMS provider (Twilio, MessageBird, etc.).
+2. Apply schema + seed (pick one):
+   - **Dashboard (no CLI token):** open SQL Editor, paste `supabase/manual_apply_all.sql`, Run.
+   - **CLI:** `supabase login` → `supabase link --project-ref <ref>` → `supabase db push`
+3. Auth → Providers → enable **Phone**. Configure SMS (Twilio, MessageBird, etc.) if OTP should leave demo/local.
 4. Run:
 
 ```bash
 flutter pub get
 flutter run
 ```
+
+### API keys
+
+`supabase_flutter` initializes with `publishableKey`. Both formats work:
+
+| Format | Example prefix | Notes |
+|--------|----------------|-------|
+| Publishable (preferred) | `sb_publishable_…` | Project Settings → API Keys |
+| Legacy anon JWT | `eyJ…` | Same settings page; use if a tool rejects the new format |
+
+Never put a `sb_secret_…` / `service_role` key in the Flutter app.
 
 ### Demo mode
 
@@ -39,9 +52,10 @@ If `DEMO_MODE=true` or Supabase keys are empty, the app runs against local Cebu 
 | Secret / config | Where |
 |-----------------|--------|
 | `SUPABASE_URL` | Project Settings → API |
-| `SUPABASE_ANON_KEY` | Project Settings → API (public anon key) |
-| Phone SMS provider (Twilio SID/token/from, etc.) | Supabase Auth → Phone / Providers |
-| (Optional) Supabase service role | Only for admin/seed tooling — never ship in the app |
+| `SUPABASE_ANON_KEY` | Project Settings → API Keys (publishable or legacy anon) |
+| Phone provider enabled + SMS | Auth → Providers → Phone (Twilio SID/token/from, etc.) |
+| (Optional) Supabase access token | Only for `supabase db push` / Management API — never ship in the app |
+| (Optional) service role / secret key | Only for trusted admin tooling — never ship in the app |
 
 ## Branding
 
