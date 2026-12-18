@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../config/env.dart';
 import '../../config/theme.dart';
 import '../../models/discover_show_me.dart';
 import '../../state/app_state.dart';
@@ -114,25 +115,28 @@ class MeScreen extends StatelessWidget {
               }
             },
           ),
-          const SizedBox(height: 24),
-          Text('Discover', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(
-            'Reset clears your like and pass history so people show up in Discover again.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Vo2Colors.inkSoft,
-                ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: appState.busy
-                ? null
-                : () => _confirmResetSwipes(context, appState),
-            icon: const Icon(Icons.restart_alt),
-            label: Text(
-              appState.busy ? 'Working…' : 'Reset swiped people',
+          if (AppEnv.testingResetSwipes) ...[
+            const SizedBox(height: 24),
+            Text('Testing', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(
+              'Reset clears your like and pass history so people show up in Discover again. '
+              'Hidden unless DEMO_MODE or TESTING_RESET_SWIPES (debug).',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Vo2Colors.inkSoft,
+                  ),
             ),
-          ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: appState.busy
+                  ? null
+                  : () => _confirmResetSwipes(context, appState),
+              icon: const Icon(Icons.restart_alt),
+              label: Text(
+                appState.busy ? 'Working…' : 'Reset swiped people',
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           Text('Sports', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),

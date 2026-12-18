@@ -52,6 +52,8 @@ Never put a `sb_secret_…` / `service_role` key in the Flutter app.
 
 If `DEMO_MODE=true` or Supabase keys are empty, the app runs against local Cebu seed data. Any phone + any 4+ digit code signs in. No invented secrets.
 
+`TESTING_RESET_SWIPES=true` (debug builds only) shows Me → **Reset swiped people**. That control also appears in `DEMO_MODE`; it is never shown in release/profile builds.
+
 ## Secrets you must provide
 
 | Secret / config | Where |

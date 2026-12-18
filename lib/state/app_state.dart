@@ -197,7 +197,11 @@ class AppState extends ChangeNotifier {
   }
 
   /// Clears this user's like/pass history and reloads Discover.
+  /// Gated by [AppEnv.testingResetSwipes] (demo / debug testing only).
   Future<void> resetSwipeHistory() async {
+    if (!AppEnv.testingResetSwipes) {
+      throw StateError('Reset swipes is only available in testing builds.');
+    }
     final uid = userId;
     if (uid == null) throw StateError('Not signed in.');
     busy = true;
