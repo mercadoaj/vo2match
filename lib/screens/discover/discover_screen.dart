@@ -20,6 +20,7 @@ class DiscoverScreen extends StatefulWidget {
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final _controller = CardSwiperController();
   bool _showingCelebration = false;
+  String? _refreshError;
 
   @override
   void initState() {
@@ -72,8 +73,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (previousIndex < 0 || previousIndex >= deck.length) return false;
     final target = deck[previousIndex];
     final liked = direction == CardSwiperDirection.right;
-    await widget.appState.swipe(target: target, liked: liked);
+    try {
+      await widget.appState.swipe(target: target, liked: liked);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Swipe didn’t save. Check connection.')),
+        );
+      }
+    }
     return true;
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _refreshError = null);
+    try {
+      await widget.appState.refreshDeck();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _refreshError = 'Couldn’t refresh. Try again.');
+      }
+    }
   }
 
   @override
@@ -88,7 +108,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             actions: [
               IconButton(
                 tooltip: 'Refresh',
-                onPressed: () => widget.appState.refreshDeck(),
+                onPressed: _refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -96,39 +116,82 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: deck.isEmpty
-                  ? const _EmptyDeck()
-                  : Column(
-                      children: [
-                        Expanded(
-                          child: CardSwiper(
-                            key: ValueKey(deck.map((e) => e.id).join(',')),
-                            controller: _controller,
-                            cardsCount: deck.length,
-                            numberOfCardsDisplayed:
-                                deck.length < 3 ? deck.length : 3,
-                            isLoop: false,
-                            padding: EdgeInsets.zero,
-                            onSwipe: _onSwipe,
-                            cardBuilder: (
-                              context,
-                              index,
-                              horizontalThresholdPercentage,
-                              verticalThresholdPercentage,
-                            ) {
-                              return DiscoverProfileCard(profile: deck[index]);
-                            },
-                          ),
+              child: Column(
+                children: [
+                  if (_refreshError != null) ...[
+                    Material(
+                      color: Vo2Colors.creamDeep,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.wifi_off_rounded,
+                              color: Vo2Colors.inkSoft,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _refreshError!,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: Vo2Colors.inkSoft),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _refresh,
+                              child: const Text('Retry'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        _ActionRow(
-                          onPass: () =>
-                              _controller.swipe(CardSwiperDirection.left),
-                          onLike: () =>
-                              _controller.swipe(CardSwiperDirection.right),
-                        ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
+                  ],
+                  Expanded(
+                    child: deck.isEmpty
+                        ? _EmptyDeck(onRetry: _refresh)
+                        : Column(
+                            children: [
+                              Expanded(
+                                child: CardSwiper(
+                                  key: ValueKey(
+                                    deck.map((e) => e.id).join(','),
+                                  ),
+                                  controller: _controller,
+                                  cardsCount: deck.length,
+                                  numberOfCardsDisplayed:
+                                      deck.length < 3 ? deck.length : 3,
+                                  isLoop: false,
+                                  padding: EdgeInsets.zero,
+                                  onSwipe: _onSwipe,
+                                  cardBuilder: (
+                                    context,
+                                    index,
+                                    horizontalThresholdPercentage,
+                                    verticalThresholdPercentage,
+                                  ) {
+                                    return DiscoverProfileCard(
+                                      profile: deck[index],
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _ActionRow(
+                                onPass: () => _controller
+                                    .swipe(CardSwiperDirection.left),
+                                onLike: () => _controller
+                                    .swipe(CardSwiperDirection.right),
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -204,7 +267,9 @@ class _RoundAction extends StatelessWidget {
 }
 
 class _EmptyDeck extends StatelessWidget {
-  const _EmptyDeck();
+  const _EmptyDeck({this.onRetry});
+
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +294,14 @@ class _EmptyDeck extends StatelessWidget {
                     color: Vo2Colors.inkSoft,
                   ),
             ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Refresh'),
+              ),
+            ],
           ],
         ),
       ),

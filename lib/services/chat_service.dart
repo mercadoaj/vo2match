@@ -1,4 +1,3 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/env.dart';
@@ -190,6 +189,12 @@ class ChatService {
   void clearDemo() {
     _demoMessages.clear();
     _demoReads.clear();
+  }
+
+  /// Clears one demo thread (after block).
+  void clearDemoMatch(String matchId) {
+    _demoMessages.remove(matchId);
+    _demoReads.removeWhere((key, _) => key.startsWith('$matchId|'));
   }
 
   String _readKey(String matchId, String userId) => '$matchId|$userId';
