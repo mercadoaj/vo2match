@@ -24,8 +24,9 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 2. Apply schema + seed (pick one):
    - **Dashboard (no CLI token):** open SQL Editor, paste `supabase/manual_apply_all.sql`, Run.
    - **CLI:** `supabase login` → `supabase link --project-ref <ref>` → `supabase db push`
-3. Auth → Providers → enable **Phone**. Configure SMS (Twilio, MessageBird, etc.) if OTP should leave demo/local.
-4. Run:
+3. Auth → Providers → enable **Phone** (required even when using test numbers).
+4. Optional local OTP without SMS: Auth → Phone → **Test Phone Numbers** — add an E.164 number + fixed code in the Dashboard. Keep those values in your gitignored `.env` comments or a private note; do not commit them. Test numbers bypass Twilio; production phones still need an SMS provider.
+5. Run:
 
 ```bash
 flutter pub get
@@ -53,7 +54,9 @@ If `DEMO_MODE=true` or Supabase keys are empty, the app runs against local Cebu 
 |-----------------|--------|
 | `SUPABASE_URL` | Project Settings → API |
 | `SUPABASE_ANON_KEY` | Project Settings → API Keys (publishable or legacy anon) |
-| Phone provider enabled + SMS | Auth → Providers → Phone (Twilio SID/token/from, etc.) |
+| Phone provider enabled | Auth → Providers → Phone (must be on for OTP, including test numbers) |
+| Optional test phone + fixed OTP | Auth → Phone → Test Phone Numbers (local/demo only; do not commit) |
+| SMS provider (Twilio, etc.) | Auth → Phone — needed for real-device OTP; test numbers bypass SMS |
 | (Optional) Supabase access token | Only for `supabase db push` / Management API — never ship in the app |
 | (Optional) service role / secret key | Only for trusted admin tooling — never ship in the app |
 
