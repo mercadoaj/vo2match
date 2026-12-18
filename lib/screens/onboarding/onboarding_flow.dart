@@ -32,6 +32,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final Set<String> _sports = {};
   final List<String> _photos = [];
   bool _saving = false;
+  bool _uploadingPhoto = false;
   int _step = 0;
 
   @override
@@ -64,28 +65,55 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Future<void> _pickPhoto() async {
+    if (_uploadingPhoto) return;
     if (_photos.length >= 5) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Max 5 photos.')),
+      _toast('Max 5 photos.');
+      return;
+    }
+
+    final uid = widget.appState.userId;
+    if (uid == null) {
+      _toast('Sign in again, then retry adding a photo.');
+      return;
+    }
+
+    XFile? file;
+    try {
+      final picker = ImagePicker();
+      file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+        // Avoid EXIF/permission side-paths that can fail the pick on Android.
+        requestFullMetadata: false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _toast(
+        'Could not open your gallery ($e). '
+        'Allow Photos / Storage permission, or skip for now.',
       );
       return;
     }
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1600,
-      imageQuality: 85,
-    );
     if (file == null) return;
-    final bytes = await file.readAsBytes();
-    final uid = widget.appState.userId;
-    if (uid == null) return;
-    final url = await widget.appState.profiles.uploadPhoto(
-      userId: uid,
-      bytes: Uint8List.fromList(bytes),
-      contentType: file.mimeType ?? 'image/jpeg',
-    );
-    setState(() => _photos.add(url));
+
+    setState(() => _uploadingPhoto = true);
+    try {
+      final bytes = await file.readAsBytes();
+      final url = await widget.appState.profiles.uploadPhoto(
+        userId: uid,
+        bytes: Uint8List.fromList(bytes),
+        contentType: file.mimeType,
+        fileName: file.name,
+      );
+      if (!mounted) return;
+      setState(() => _photos.add(url));
+    } catch (e) {
+      if (!mounted) return;
+      _toast('$e');
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
   }
 
   Future<void> _pickBirthDate() async {
@@ -131,8 +159,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         }
         return true;
       case 2:
-        if (_photos.isEmpty) {
-          _toast('Add at least one photo.');
+        // Photos optional for MVP — Storage / gallery may fail on device.
+        if (_uploadingPhoto) {
+          _toast('Wait for the photo upload to finish.');
           return false;
         }
         return true;
@@ -147,6 +176,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Future<void> _finish() async {
     if (!_validateStep(0) || !_validateStep(1) || !_validateStep(2)) return;
+    if (_uploadingPhoto) {
+      _toast('Wait for the photo upload to finish.');
+      return;
+    }
     setState(() => _saving = true);
     try {
       final draft = AthleteProfile(
@@ -217,7 +250,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 children: [
                   if (_step > 0)
                     OutlinedButton(
-                      onPressed: _saving
+                      onPressed: (_saving || _uploadingPhoto)
                           ? null
                           : () {
                               setState(() => _step -= 1);
@@ -229,8 +262,20 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       child: const Text('Back'),
                     ),
                   const Spacer(),
+                  if (_step == 2) ...[
+                    TextButton(
+                      onPressed: (_saving || _uploadingPhoto)
+                          ? null
+                          : () {
+                              // Explicit skip — photos remain optional on Continue too.
+                              _next();
+                            },
+                      child: const Text('Skip'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   FilledButton(
-                    onPressed: _saving ? null : _next,
+                    onPressed: (_saving || _uploadingPhoto) ? null : _next,
                     child: Text(
                       _step == 3
                           ? (_saving ? 'Saving…' : 'Enter Discover')
@@ -359,7 +404,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         Text('Photos', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text(
-          'Add 1–5 photos. First photo is your Discover cover.',
+          'Add up to 5 photos (optional). First photo is your Discover cover. '
+          'If the gallery or upload fails, tap Skip to continue.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Vo2Colors.inkSoft,
               ),
@@ -379,6 +425,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       width: 100,
                       height: 130,
                       fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(
+                        width: 100,
+                        height: 130,
+                        color: Vo2Colors.creamDeep,
+                        alignment: Alignment.center,
+                        child: const Icon(Icons.broken_image_outlined),
+                      ),
                     ),
                   ),
                   Positioned(
@@ -391,7 +444,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                         minimumSize: const Size(32, 32),
                         padding: EdgeInsets.zero,
                       ),
-                      onPressed: () => setState(() => _photos.removeAt(i)),
+                      onPressed: _uploadingPhoto
+                          ? null
+                          : () => setState(() => _photos.removeAt(i)),
                       icon: const Icon(Icons.close, size: 16),
                     ),
                   ),
@@ -399,7 +454,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               ),
             if (_photos.length < 5)
               InkWell(
-                onTap: _pickPhoto,
+                onTap: _uploadingPhoto ? null : _pickPhoto,
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   width: 100,
@@ -409,18 +464,35 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Vo2Colors.line),
                   ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_a_photo_outlined),
-                      SizedBox(height: 6),
-                      Text('Add'),
-                    ],
-                  ),
+                  child: _uploadingPhoto
+                      ? const Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.add_a_photo_outlined),
+                            SizedBox(height: 6),
+                            Text('Add'),
+                          ],
+                        ),
                 ),
               ),
           ],
         ),
+        if (_photos.isEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            'No photos yet — tap Skip or Continue to finish setup.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Vo2Colors.inkSoft,
+                ),
+          ),
+        ],
       ],
     );
   }

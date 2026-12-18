@@ -44,10 +44,35 @@ class ProfileService {
     return AthleteProfile.fromRow(Map<String, dynamic>.from(row));
   }
 
+  static const _maxBytes = 5 * 1024 * 1024; // matches bucket file_size_limit
+
+  /// Resolves a Storage-allowed MIME type from picker metadata + filename.
+  static String resolveContentType({
+    String? mimeType,
+    String? fileName,
+  }) {
+    final raw = (mimeType ?? '').trim().toLowerCase();
+    if (raw == 'image/jpg' || raw == 'image/pjpeg') return 'image/jpeg';
+    if (raw == 'image/jpeg' ||
+        raw == 'image/png' ||
+        raw == 'image/webp' ||
+        raw == 'image/heic' ||
+        raw == 'image/heif') {
+      return raw == 'image/heif' ? 'image/heic' : raw;
+    }
+
+    final name = (fileName ?? '').toLowerCase();
+    if (name.endsWith('.png')) return 'image/png';
+    if (name.endsWith('.webp')) return 'image/webp';
+    if (name.endsWith('.heic') || name.endsWith('.heif')) return 'image/heic';
+    return 'image/jpeg';
+  }
+
   Future<String> uploadPhoto({
     required String userId,
     required Uint8List bytes,
-    required String contentType,
+    String? contentType,
+    String? fileName,
   }) async {
     if (AppEnv.demoMode) {
       return 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=800&demo=${_uuid.v4()}';
@@ -56,17 +81,40 @@ class ProfileService {
     if (client == null) {
       throw StateError('Supabase is not configured.');
     }
-    final ext = contentType.contains('png')
+    if (bytes.isEmpty) {
+      throw StateError('Selected image was empty.');
+    }
+    if (bytes.lengthInBytes > _maxBytes) {
+      throw StateError('Photo must be 5 MB or smaller.');
+    }
+
+    final mime = resolveContentType(mimeType: contentType, fileName: fileName);
+    final ext = mime.contains('png')
         ? 'png'
-        : contentType.contains('webp')
+        : mime.contains('webp')
             ? 'webp'
-            : 'jpg';
+            : mime.contains('heic')
+                ? 'heic'
+                : 'jpg';
     final path = '$userId/${_uuid.v4()}.$ext';
-    await client.storage.from(_bucket).uploadBinary(
-          path,
-          bytes,
-          fileOptions: FileOptions(contentType: contentType, upsert: true),
-        );
+    try {
+      await client.storage.from(_bucket).uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: mime, upsert: true),
+          );
+    } on StorageException catch (e) {
+      final detail = e.message.trim().isEmpty ? e.toString() : e.message;
+      throw StateError(
+        'Photo upload failed ($detail). '
+        'Confirm the "$_bucket" bucket exists and Storage policies are applied, '
+        'or skip photos and continue.',
+      );
+    } catch (e) {
+      throw StateError(
+        'Photo upload failed ($e). You can skip photos and continue.',
+      );
+    }
     return client.storage.from(_bucket).getPublicUrl(path);
   }
 

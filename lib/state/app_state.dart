@@ -132,8 +132,8 @@ class AppState extends ChangeNotifier {
       if (draft.sports.isEmpty) {
         throw StateError('Pick at least one sport chip.');
       }
-      if (draft.photoUrls.isEmpty) {
-        throw StateError('Add at least one photo (max 5).');
+      if (draft.photoUrls.length > 5) {
+        throw StateError('Max 5 photos.');
       }
       final ageCutoff = DateTime.now().subtract(const Duration(days: 365 * 18));
       if (draft.birthDate.isAfter(ageCutoff)) {

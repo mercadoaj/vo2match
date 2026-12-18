@@ -8,8 +8,8 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 ## Phase 1–2 (this branch)
 
 - Phone OTP auth (Supabase Auth)
-- Profiles + Storage (max 5 photos)
-- Onboarding: 18+, multi-select sport chip blocks, optional VO₂max + race, Cebu City
+- Profiles + Storage (max 5 photos; optional during onboarding for MVP)
+- Onboarding: 18+, multi-select sport chip blocks, optional photos / VO₂max + race, Cebu City
 - Me screen; bottom nav **Discover · Matches · Me**
 - Discover swipe deck with like/pass writes + empty state
 - Seed: 20 Cebu athletes (10F / 10M)
@@ -27,6 +27,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 2. Apply schema + seed (pick one):
    - **Dashboard (no CLI token):** open SQL Editor, paste `supabase/manual_apply_all.sql`, Run.
    - **CLI:** `supabase login` → `supabase link --project-ref <ref>` → `supabase db push`
+   Confirm Storage migration ran (`profile-photos` public bucket + upload policies). Without it, gallery picks can still work but uploads fail — onboarding allows **Skip**.
 3. Auth → Providers → enable **Phone** (required even when using test numbers).
 4. Optional local OTP without SMS: Auth → Phone → **Test Phone Numbers** — add an E.164 number + fixed code in the Dashboard. Keep those values in your gitignored `.env` comments or a private note; do not commit them. Test numbers bypass Twilio; production phones still need an SMS provider.
 5. Run:

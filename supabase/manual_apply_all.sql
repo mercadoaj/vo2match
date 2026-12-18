@@ -29,9 +29,7 @@ create table if not exists public.profiles (
   constraint profiles_display_name_len check (char_length(display_name) between 1 and 40),
   constraint profiles_bio_len check (char_length(bio) <= 280),
   constraint profiles_photos_max check (cardinality(photo_urls) <= 5),
-  constraint profiles_photos_min_when_complete check (
-    not onboarding_complete or cardinality(photo_urls) >= 1
-  ),
+  -- Photos optional at onboarding complete (MVP); see 20241218000005_optional_onboarding_photos.sql
   constraint profiles_sports_min_when_complete check (
     not onboarding_complete or cardinality(sports) >= 1
   ),
@@ -447,5 +445,10 @@ select public._seed_athlete(
 drop function if exists public._seed_athlete(
   uuid, text, text, date, text, text, text[], numeric, text, date, text
 );
+
+-- ========== 20241218000005_optional_onboarding_photos.sql ==========
+-- MVP: allow completing onboarding without photos (Storage / picker may fail on device).
+alter table public.profiles
+  drop constraint if exists profiles_photos_min_when_complete;
 
 commit;
