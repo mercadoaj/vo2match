@@ -17,9 +17,12 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 
 ## Setup
 
-1. Copy `.env.example` → `.env` (`.env` is gitignored) and fill:
-   - `SUPABASE_URL` — Project Settings → API
-   - `SUPABASE_ANON_KEY` — publishable `sb_publishable_…` **or** legacy anon JWT (`eyJ…`)
+1. Copy the example env for local runs, then fill the blank key:
+   ```bash
+   cp .env.example .env
+   ```
+   - `SUPABASE_URL` is already set in `.env.example`
+   - `SUPABASE_ANON_KEY` — leave blank in git; paste publishable `sb_publishable_…` **or** legacy anon JWT (`eyJ…`) into your local `.env` only
    - `DEMO_MODE=false` for real OTP
 2. Apply schema + seed (pick one):
    - **Dashboard (no CLI token):** open SQL Editor, paste `supabase/manual_apply_all.sql`, Run.
