@@ -33,6 +33,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final List<String> _photos = [];
   bool _saving = false;
   bool _uploadingPhoto = false;
+  Uint8List? _pendingUploadBytes;
   int _step = 0;
 
   @override
@@ -97,12 +98,27 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     }
     if (file == null) return;
 
-    setState(() => _uploadingPhoto = true);
+    late final Uint8List bytes;
     try {
-      final bytes = await file.readAsBytes();
+      bytes = Uint8List.fromList(await file.readAsBytes());
+    } catch (e) {
+      if (!mounted) return;
+      _toast('Could not read that photo ($e). Try another image.');
+      return;
+    }
+    if (bytes.isEmpty) {
+      _toast('Selected image was empty.');
+      return;
+    }
+
+    setState(() {
+      _uploadingPhoto = true;
+      _pendingUploadBytes = bytes;
+    });
+    try {
       final url = await widget.appState.profiles.uploadPhoto(
         userId: uid,
-        bytes: Uint8List.fromList(bytes),
+        bytes: bytes,
         contentType: file.mimeType,
         fileName: file.name,
       );
@@ -112,7 +128,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       if (!mounted) return;
       _toast('$e');
     } finally {
-      if (mounted) setState(() => _uploadingPhoto = false);
+      if (mounted) {
+        setState(() {
+          _uploadingPhoto = false;
+          _pendingUploadBytes = null;
+        });
+      }
     }
   }
 
@@ -398,6 +419,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Widget _photosPage() {
+    final canAddMore = _photos.length < 5;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -410,81 +432,103 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 color: Vo2Colors.inkSoft,
               ),
         ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (var i = 0; i < _photos.length; i++)
-              Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      _photos[i],
-                      width: 100,
-                      height: 130,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        width: 100,
-                        height: 130,
-                        color: Vo2Colors.creamDeep,
-                        alignment: Alignment.center,
-                        child: const Icon(Icons.broken_image_outlined),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black54,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(32, 32),
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: _uploadingPhoto
-                          ? null
-                          : () => setState(() => _photos.removeAt(i)),
-                      icon: const Icon(Icons.close, size: 16),
-                    ),
-                  ),
-                ],
+        if (_uploadingPhoto) ...[
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(
+            color: Vo2Colors.heart,
+            backgroundColor: Vo2Colors.creamDeep,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
-            if (_photos.length < 5)
-              InkWell(
-                onTap: _uploadingPhoto ? null : _pickPhoto,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 100,
-                  height: 130,
-                  decoration: BoxDecoration(
-                    color: Vo2Colors.creamDeep,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Vo2Colors.line),
-                  ),
-                  child: _uploadingPhoto
-                      ? const Center(
-                          child: SizedBox(
-                            width: 28,
-                            height: 28,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_a_photo_outlined),
-                            SizedBox(height: 6),
-                            Text('Add'),
-                          ],
-                        ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Uploading photo…',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Vo2Colors.heart,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
               ),
-          ],
+            ],
+          ),
+        ],
+        const SizedBox(height: 16),
+        AbsorbPointer(
+          absorbing: _uploadingPhoto,
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (var i = 0; i < _photos.length; i++)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        _photos[i],
+                        width: 100,
+                        height: 130,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          width: 100,
+                          height: 130,
+                          color: Vo2Colors.creamDeep,
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                        ),
+                        onPressed: () => setState(() => _photos.removeAt(i)),
+                        icon: const Icon(Icons.close, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              if (_uploadingPhoto && _pendingUploadBytes != null)
+                _UploadingThumb(bytes: _pendingUploadBytes!),
+              if (canAddMore && !_uploadingPhoto)
+                InkWell(
+                  onTap: _pickPhoto,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 100,
+                    height: 130,
+                    decoration: BoxDecoration(
+                      color: Vo2Colors.creamDeep,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Vo2Colors.line),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_a_photo_outlined),
+                        SizedBox(height: 6),
+                        Text('Add'),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
-        if (_photos.isEmpty) ...[
+        if (!_uploadingPhoto && _photos.isEmpty) ...[
           const SizedBox(height: 20),
           Text(
             'No photos yet — tap Skip or Continue to finish setup.',
@@ -555,6 +599,54 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _UploadingThumb extends StatelessWidget {
+  const _UploadingThumb({required this.bytes});
+
+  final Uint8List bytes;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 100,
+        height: 130,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(bytes, fit: BoxFit.cover),
+            const ColoredBox(color: Color(0x99000000)),
+            const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Uploading',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
