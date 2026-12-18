@@ -1,0 +1,12 @@
+# Minimal Supabase project config placeholder.
+# Link with: supabase link --project-ref <your-ref>
+# Then: supabase db push
+
+[project]
+id = "vo2match"
+
+[auth]
+enable_signup = true
+
+[auth.sms]
+enable_signup = true
