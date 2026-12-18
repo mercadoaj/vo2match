@@ -10,9 +10,9 @@ class SupabaseBootstrap {
       initialized = false;
       return;
     }
+    // Accepts sb_publishable_… or legacy anon JWT (eyJ…). Never pass a secret key.
     await Supabase.initialize(
       url: AppEnv.supabaseUrl,
-      // Public anon / publishable key from Project Settings → API
       publishableKey: AppEnv.supabaseAnonKey,
     );
     initialized = true;
