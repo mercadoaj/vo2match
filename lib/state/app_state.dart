@@ -196,6 +196,27 @@ class AppState extends ChangeNotifier {
     await updateMe(current.copyWith(showMe: showMe));
   }
 
+  /// Clears this user's like/pass history and reloads Discover.
+  Future<void> resetSwipeHistory() async {
+    final uid = userId;
+    if (uid == null) throw StateError('Not signed in.');
+    busy = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _profiles.clearMySwipes(uid);
+      likedIds.clear();
+      passedIds.clear();
+      await refreshDeck();
+    } catch (e) {
+      error = e.toString();
+      rethrow;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> signOut() async {
     await _auth.signOut();
     demoSignedIn = false;

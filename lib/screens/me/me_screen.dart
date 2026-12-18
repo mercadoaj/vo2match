@@ -114,6 +114,25 @@ class MeScreen extends StatelessWidget {
               }
             },
           ),
+          const SizedBox(height: 24),
+          Text('Discover', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            'Reset clears your like and pass history so people show up in Discover again.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Vo2Colors.inkSoft,
+                ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: appState.busy
+                ? null
+                : () => _confirmResetSwipes(context, appState),
+            icon: const Icon(Icons.restart_alt),
+            label: Text(
+              appState.busy ? 'Working…' : 'Reset swiped people',
+            ),
+          ),
           const SizedBox(height: 20),
           Text('Sports', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
@@ -149,6 +168,41 @@ class MeScreen extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+Future<void> _confirmResetSwipes(BuildContext context, AppState appState) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Reset swiped people?'),
+      content: const Text(
+        'This clears your likes and passes so Discover can show those athletes again. Existing matches are kept.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Reset'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    await appState.resetSwipeHistory();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Swipe history cleared. Check Discover.')),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$e')),
     );
   }
 }

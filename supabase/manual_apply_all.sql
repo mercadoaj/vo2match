@@ -118,6 +118,12 @@ create policy "Users insert own swipes"
   to authenticated
   with check (auth.uid() = swiper_id);
 
+drop policy if exists "Users delete own swipes" on public.swipes;
+create policy "Users delete own swipes"
+  on public.swipes for delete
+  to authenticated
+  using (auth.uid() = swiper_id);
+
 -- Matches table stub for Phase 3 (created early so seed / mutual likes can land)
 create table if not exists public.matches (
   id uuid primary key default gen_random_uuid(),
@@ -463,5 +469,12 @@ alter table public.profiles
 alter table public.profiles
   add constraint profiles_show_me_check
   check (show_me in ('everyone', 'women', 'men'));
+
+-- ========== 20241218000007_swipes_delete_own.sql ==========
+drop policy if exists "Users delete own swipes" on public.swipes;
+create policy "Users delete own swipes"
+  on public.swipes for delete
+  to authenticated
+  using (auth.uid() = swiper_id);
 
 commit;

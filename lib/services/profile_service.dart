@@ -186,4 +186,14 @@ class ProfileService {
       'direction': direction,
     }, onConflict: 'swiper_id,target_id');
   }
+
+  /// Deletes like/pass rows written by [swiperId] so Discover can show them again.
+  Future<void> clearMySwipes(String swiperId) async {
+    if (AppEnv.demoMode) return;
+    final client = SupabaseBootstrap.clientOrNull;
+    if (client == null) {
+      throw StateError('Supabase is not configured.');
+    }
+    await client.from('swipes').delete().eq('swiper_id', swiperId);
+  }
 }
