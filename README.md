@@ -16,7 +16,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
 - **Phase 3 Match:** mutual-like detection, celebration UI, Matches list (newest first)
 - **Phase 4 Chat:** thread per match, text send/receive via Supabase Realtime, persisted history, basic unread badges
 - **Phase 5 Safety:** Block + Report (reason taxonomy) from chat / other profile; blocked users leave Discover + Matches; messaging refused both ways (DB trigger + client)
-- Seed: **40 Cebu athletes (20F / 20M)** with varied sports
+- Seed: **50 Cebu athletes (25F / 25M)** with varied sports; athletes **041–050** ship with mutual matches for Matches/chat demos
 - Sport chips are multi-select (max 5) and **shown** on Discover cards and Me
 - Stitch UI tokens: burnt-orange primary + teal secondary, Barlow Condensed / Lexend
 - Profile **VO₂max** (not Telemetry) + optional easy pace + looking-for intent
@@ -38,6 +38,7 @@ Athlete matching app (Flutter + Supabase). Swipe to find your pace and people.
    **Stitch UI / seed expand (after Phase 5):** paste `20241219000011_looking_for_easy_pace.sql` then `20241219000012_seed_cebu_athletes_40.sql`.
 3. Auth → Providers → enable **Phone** (required even when using test numbers).
 4. Optional local OTP without SMS: Auth → Phone → **Test Phone Numbers** — add an E.164 number + fixed code in the Dashboard. Keep those values in your gitignored `.env` comments or a private note; do not commit them. Test numbers bypass Twilio; production phones still need an SMS provider.
+   - **Matches/chat demo:** after applying the matched-seed migration, add seed phone `+639170000041` (Eva Lim) as a test number and sign in — she already matches Felix, Hiro, and Grace (with a starter chat vs Felix). Other `+639170000042`…`050` phones work the same for their pairs. If you already use documented test phone `+639171234567`, re-run that migration once so it can wire Eva/Grace/Felix matches to that auth user.
 5. Run:
 
 ```bash
