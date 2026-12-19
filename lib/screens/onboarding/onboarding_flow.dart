@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../data/sports.dart';
 import '../../models/discover_show_me.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
@@ -25,6 +26,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   final _name = TextEditingController();
   final _bio = TextEditingController();
   final _vo2 = TextEditingController();
+  final _easyPace = TextEditingController();
   final _race = TextEditingController();
 
   DateTime? _birthDate;
@@ -32,6 +34,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   bool _ageConfirmed = false;
   String? _gender;
   String _showMe = DiscoverShowMe.everyone;
+  String? _lookingFor;
   final Set<String> _sports = {};
   final List<String> _photos = [];
   bool _saving = false;
@@ -54,6 +57,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _gender = me.gender;
       _showMe = DiscoverShowMe.normalize(me.showMe);
       if (me.vo2max != null) _vo2.text = me.vo2max!.toString();
+      _easyPace.text = me.easyPace ?? '';
+      _lookingFor = me.lookingFor;
       _race.text = me.raceName ?? '';
       _raceDate = me.raceDate;
     }
@@ -65,6 +70,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     _name.dispose();
     _bio.dispose();
     _vo2.dispose();
+    _easyPace.dispose();
     _race.dispose();
     super.dispose();
   }
@@ -216,6 +222,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         city: 'Cebu City',
         sports: _sports.toList()..sort(),
         vo2max: double.tryParse(_vo2.text.trim()),
+        easyPace:
+            _easyPace.text.trim().isEmpty ? null : _easyPace.text.trim(),
+        lookingFor: _lookingFor,
         raceName: _race.text.trim().isEmpty ? null : _race.text.trim(),
         raceDate: _raceDate,
         photoUrls: List.of(_photos),
@@ -248,7 +257,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Set up · ${_step + 1}/4'),
+        title: Text('PROFILE & SPORTS'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Text(
+                '${_step + 1} / 4',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Vo2Colors.heart,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -388,10 +411,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text('Your sports', style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          'PRIMARY SPORTS',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: 8),
         Text(
-          'Tap every sport or activity you do. These chips show on your Discover card and Me profile.',
+          'Select up to $kMaxSports sports so partners can find you. Chips show on Discover and Me.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Vo2Colors.inkSoft,
               ),
@@ -407,7 +433,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ),
         const SizedBox(height: 20),
         Text(
-          '${_sports.length} selected',
+          '${_sports.length} / $kMaxSports',
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
                 color: Vo2Colors.heart,
                 fontWeight: FontWeight.w700,
@@ -564,10 +590,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           onChanged: (v) => setState(() => _showMe = v),
         ),
         const SizedBox(height: 28),
-        Text('Fitness signals', style: Theme.of(context).textTheme.titleLarge),
+        Text('VO₂max', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Optional — VO₂max and an upcoming race help others find pace partners.',
+          'Optional self-reported VO₂max, easy pace, and what you’re looking for. No Telemetry — just VO₂max.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Vo2Colors.inkSoft,
               ),
@@ -577,8 +603,30 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           controller: _vo2,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
-            labelText: 'VO₂max (optional)',
+            labelText: 'Estimated VO₂max (optional)',
             hintText: 'e.g. 48.5',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _easyPace,
+          decoration: const InputDecoration(
+            labelText: 'Easy pace (optional)',
+            hintText: 'e.g. 5:20 /km',
+          ),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          // ignore: deprecated_member_use
+          value: _lookingFor ?? '',
+          decoration: const InputDecoration(labelText: 'Looking for'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Not set')),
+            for (final o in kLookingForOptions)
+              DropdownMenuItem(value: o, child: Text(o)),
+          ],
+          onChanged: (v) => setState(
+            () => _lookingFor = (v == null || v.isEmpty) ? null : v,
           ),
         ),
         const SizedBox(height: 12),

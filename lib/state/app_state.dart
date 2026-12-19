@@ -164,6 +164,9 @@ class AppState extends ChangeNotifier {
       if (draft.sports.isEmpty) {
         throw StateError('Pick at least one sport chip.');
       }
+      if (draft.sports.length > 5) {
+        throw StateError('Pick at most 5 sports.');
+      }
       if (draft.photoUrls.length > 5) {
         throw StateError('Max 5 photos.');
       }
@@ -520,6 +523,9 @@ class AppState extends ChangeNotifier {
       if (uid == null) throw StateError('Not signed in.');
       if (profile.sports.isEmpty) {
         throw StateError('Pick at least one sport chip.');
+      }
+      if (profile.sports.length > 5) {
+        throw StateError('Pick at most 5 sports.');
       }
       if (profile.photoUrls.length > 5) {
         throw StateError('Max 5 photos.');

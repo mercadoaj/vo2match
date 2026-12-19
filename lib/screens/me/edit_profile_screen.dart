@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../config/theme.dart';
+import '../../data/sports.dart';
 import '../../models/discover_show_me.dart';
 import '../../models/profile.dart';
 import '../../state/app_state.dart';
@@ -25,12 +26,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _name;
   late final TextEditingController _bio;
   late final TextEditingController _vo2;
+  late final TextEditingController _easyPace;
   late final TextEditingController _race;
   late final TextEditingController _city;
 
   DateTime? _birthDate;
   DateTime? _raceDate;
   String? _gender;
+  String? _lookingFor;
   late String _showMe;
   late final Set<String> _sports;
   late final List<String> _photos;
@@ -46,11 +49,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _vo2 = TextEditingController(
       text: me.vo2max == null ? '' : me.vo2max!.toString(),
     );
+    _easyPace = TextEditingController(text: me.easyPace ?? '');
     _race = TextEditingController(text: me.raceName ?? '');
     _city = TextEditingController(text: me.city);
     _birthDate = me.birthDate;
     _raceDate = me.raceDate;
     _gender = me.gender;
+    _lookingFor = me.lookingFor;
     _showMe = DiscoverShowMe.normalize(me.showMe);
     _sports = {...me.sports};
     _photos = [...me.photoUrls];
@@ -61,6 +66,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _name.dispose();
     _bio.dispose();
     _vo2.dispose();
+    _easyPace.dispose();
     _race.dispose();
     _city.dispose();
     super.dispose();
@@ -155,6 +161,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _toast('Select at least one sport chip.');
       return;
     }
+    if (_sports.length > kMaxSports) {
+      _toast('Pick at most $kMaxSports sports.');
+      return;
+    }
     if (_photos.length > 5) {
       _toast('Max 5 photos.');
       return;
@@ -178,6 +188,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         city: _city.text.trim().isEmpty ? 'Cebu City' : _city.text.trim(),
         sports: _sports.toList()..sort(),
         vo2max: vo2,
+        easyPace:
+            _easyPace.text.trim().isEmpty ? null : _easyPace.text.trim(),
+        lookingFor: _lookingFor,
         raceName: _race.text.trim().isEmpty ? null : _race.text.trim(),
         raceDate: _raceDate,
         photoUrls: List.of(_photos),
@@ -383,14 +396,43 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          Text('Fitness signals', style: Theme.of(context).textTheme.titleLarge),
+          Text('VO₂max', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            'Self-reported VO₂max only — no Telemetry label.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Vo2Colors.inkSoft,
+                ),
+          ),
           const SizedBox(height: 12),
           TextField(
             controller: _vo2,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
-              labelText: 'VO₂max (optional)',
+              labelText: 'Estimated VO₂max (optional)',
               hintText: 'e.g. 48.5',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _easyPace,
+            decoration: const InputDecoration(
+              labelText: 'Easy pace (optional)',
+              hintText: 'e.g. 5:20 /km',
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            // ignore: deprecated_member_use
+            value: _lookingFor ?? '',
+            decoration: const InputDecoration(labelText: 'Looking for'),
+            items: [
+              const DropdownMenuItem(value: '', child: Text('Not set')),
+              for (final o in kLookingForOptions)
+                DropdownMenuItem(value: o, child: Text(o)),
+            ],
+            onChanged: (v) => setState(
+              () => _lookingFor = (v == null || v.isEmpty) ? null : v,
             ),
           ),
           const SizedBox(height: 12),

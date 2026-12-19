@@ -177,7 +177,7 @@ class ProfileService {
       query = query.eq('gender', 'male');
     }
 
-    final rows = await query.limit(50);
+    final rows = await query.limit(80);
 
     return (rows as List)
         .map((e) => AthleteProfile.fromRow(Map<String, dynamic>.from(e as Map)))

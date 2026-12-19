@@ -39,7 +39,7 @@ class MeScreen extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Me'),
+            title: const Text('PROFILE'),
             actions: [
               TextButton(
                 onPressed: () => _openEditor(context),

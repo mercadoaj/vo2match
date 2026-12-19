@@ -10,11 +10,13 @@ class SportChipPicker extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.options = kSportChips,
+    this.maxSelected = kMaxSports,
   });
 
   final Set<String> selected;
   final ValueChanged<Set<String>> onChanged;
   final List<String> options;
+  final int maxSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class SportChipPicker extends StatelessWidget {
               if (next.contains(sport)) {
                 next.remove(sport);
               } else {
+                if (next.length >= maxSelected) return;
                 next.add(sport);
               }
               onChanged(next);
@@ -65,9 +68,8 @@ class SportChipDisplay extends StatelessWidget {
       );
     }
 
-    final visible = maxVisible == null
-        ? sports
-        : sports.take(maxVisible!).toList();
+    final visible =
+        maxVisible == null ? sports : sports.take(maxVisible!).toList();
     final overflow =
         maxVisible == null ? 0 : (sports.length - visible.length).clamp(0, 99);
 
@@ -76,13 +78,20 @@ class SportChipDisplay extends StatelessWidget {
       runSpacing: compact ? 6 : 8,
       children: [
         for (final sport in visible)
-          _SportChip(label: sport, selected: true, readOnly: true, compact: compact),
+          _SportChip(
+            label: sport,
+            selected: false,
+            readOnly: true,
+            compact: compact,
+            outlineStyle: true,
+          ),
         if (overflow > 0)
           _SportChip(
             label: '+$overflow',
             selected: false,
             readOnly: true,
             compact: compact,
+            outlineStyle: true,
           ),
       ],
     );
@@ -96,6 +105,7 @@ class _SportChip extends StatelessWidget {
     this.onTap,
     this.readOnly = false,
     this.compact = false,
+    this.outlineStyle = false,
   });
 
   final String label;
@@ -103,32 +113,43 @@ class _SportChip extends StatelessWidget {
   final VoidCallback? onTap;
   final bool readOnly;
   final bool compact;
+  final bool outlineStyle;
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected ? Vo2Colors.heart : Vo2Colors.creamDeep;
-    final fg = selected ? Colors.white : Vo2Colors.ink;
+    final Color bg;
+    final Color fg;
+    if (outlineStyle) {
+      bg = Vo2Colors.surface;
+      fg = Vo2Colors.ink;
+    } else if (selected) {
+      bg = Vo2Colors.mint;
+      fg = Colors.white;
+    } else {
+      bg = Vo2Colors.creamDeep;
+      fg = Vo2Colors.ink;
+    }
 
     final child = AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOut,
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 10 : 12,
         vertical: compact ? 6 : 8,
       ),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: selected ? Vo2Colors.heartDeep : Vo2Colors.line,
+          color: selected && !outlineStyle ? Vo2Colors.mint : Vo2Colors.line,
         ),
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: fg,
-              fontWeight: FontWeight.w700,
-              fontSize: compact ? 12 : 13,
+              fontWeight: FontWeight.w500,
+              fontSize: compact ? 12 : 12,
             ),
       ),
     );
@@ -138,7 +159,7 @@ class _SportChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: child,
       ),
     );

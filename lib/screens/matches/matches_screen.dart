@@ -42,8 +42,21 @@ class MatchesScreen extends StatelessWidget {
         final selfId = appState.userId;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Matches'),
+            title: const Text('MATCHES & PACE'),
             actions: [
+              if (items.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: Text(
+                      '${items.length} Active',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: Vo2Colors.heart,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
+                ),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: () => appState.refreshMatches(),
@@ -56,109 +69,197 @@ class MatchesScreen extends StatelessWidget {
               : RefreshIndicator(
                   onRefresh: () => appState.refreshMatches(),
                   color: Vo2Colors.heart,
-                  child: ListView.separated(
+                  child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final match = items[index];
-                      final other = match.other;
-                      final preview = _previewText(match, selfId);
-                      return Material(
-                        color: Vo2Colors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => _openChat(context, match),
-                          onLongPress: () => _openProfile(context, match),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: other.primaryPhoto.isEmpty
-                                      ? Container(
-                                          width: 72,
-                                          height: 88,
-                                          color: Vo2Colors.creamDeep,
-                                          child: const Icon(Icons.person),
-                                        )
-                                      : CachedNetworkImage(
-                                          imageUrl: other.primaryPhoto,
-                                          width: 72,
-                                          height: 88,
-                                          fit: BoxFit.cover,
-                                        ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
+                    children: [
+                      if (items.isNotEmpty) ...[
+                        Text(
+                          'NEW MATCHES',
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: Vo2Colors.inkSoft,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 92,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: items.length.clamp(0, 8),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 12),
+                            itemBuilder: (context, index) {
+                              final match = items[index];
+                              final other = match.other;
+                              return InkWell(
+                                onTap: () => _openChat(context, match),
+                                borderRadius: BorderRadius.circular(12),
+                                child: SizedBox(
+                                  width: 72,
                                   child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              '${other.displayName}, ${other.age}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium
-                                                  ?.copyWith(
-                                                    fontWeight: match.hasUnread
-                                                        ? FontWeight.w800
-                                                        : FontWeight.w600,
-                                                  ),
-                                            ),
+                                      Container(
+                                        width: 56,
+                                        height: 56,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Vo2Colors.heart,
+                                            width: 2,
                                           ),
-                                          if (match.hasUnread)
-                                            _UnreadBadge(
-                                              count: match.unreadCount,
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        preview,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: match.hasUnread
-                                                  ? Vo2Colors.ink
-                                                  : Vo2Colors.inkSoft,
-                                              fontWeight: match.hasUnread
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w400,
-                                            ),
+                                        ),
+                                        padding: const EdgeInsets.all(2),
+                                        child: ClipOval(
+                                          child: other.primaryPhoto.isEmpty
+                                              ? const ColoredBox(
+                                                  color: Vo2Colors.creamDeep,
+                                                  child: Icon(Icons.person),
+                                                )
+                                              : CachedNetworkImage(
+                                                  imageUrl: other.primaryPhoto,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                        ),
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
-                                        _timeLabel(match),
+                                        other.displayName.split(' ').first,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: Theme.of(context)
                                             .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              color: Vo2Colors.heart,
-                                            ),
+                                            .labelSmall,
                                       ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 6),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: Vo2Colors.inkSoft,
-                                ),
-                              ],
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'MESSAGES',
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: Vo2Colors.inkSoft,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      for (final match in items) ...[
+                        Material(
+                          color: Vo2Colors.creamDeep,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _openChat(context, match),
+                            onLongPress: () => _openProfile(context, match),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  ClipOval(
+                                    child: match.other.primaryPhoto.isEmpty
+                                        ? Container(
+                                            width: 48,
+                                            height: 48,
+                                            color: Vo2Colors.creamDeep,
+                                            child: const Icon(Icons.person),
+                                          )
+                                        : CachedNetworkImage(
+                                            imageUrl: match.other.primaryPhoto,
+                                            width: 48,
+                                            height: 48,
+                                            fit: BoxFit.cover,
+                                          ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                match.other.displayName,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          match.hasUnread
+                                                              ? FontWeight.w700
+                                                              : FontWeight
+                                                                  .w600,
+                                                    ),
+                                              ),
+                                            ),
+                                            Text(
+                                              _timeLabel(match),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(
+                                                    color: match.hasUnread
+                                                        ? Vo2Colors.heart
+                                                        : Vo2Colors.inkSoft,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _previewText(match, selfId),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: match.hasUnread
+                                                          ? Vo2Colors.ink
+                                                          : Vo2Colors.inkSoft,
+                                                      fontWeight:
+                                                          match.hasUnread
+                                                              ? FontWeight.w600
+                                                              : FontWeight
+                                                                  .w400,
+                                                    ),
+                                              ),
+                                            ),
+                                            if (match.hasUnread) ...[
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                width: 10,
+                                                height: 10,
+                                                decoration:
+                                                    const BoxDecoration(
+                                                  color: Vo2Colors.heart,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      );
-                    },
+                        const SizedBox(height: 10),
+                      ],
+                    ],
                   ),
                 ),
         );
@@ -182,33 +283,6 @@ class MatchesScreen extends StatelessWidget {
       return 'Matched ${DateFormat.MMMd().add_jm().format(at.toLocal())}';
     }
     return DateFormat.MMMd().add_jm().format(at.toLocal());
-  }
-}
-
-class _UnreadBadge extends StatelessWidget {
-  const _UnreadBadge({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = count > 99 ? '99+' : '$count';
-    return Container(
-      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: Vo2Colors.heart,
-        borderRadius: BorderRadius.circular(11),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
-      ),
-    );
   }
 }
 

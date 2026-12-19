@@ -59,30 +59,56 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
           children: [
+            Row(
+              children: [
+                const Icon(Icons.favorite, color: Vo2Colors.heart, size: 22),
+                const SizedBox(width: 6),
+                Text(
+                  'vo2match',
+                  style: GoogleFonts.barlowCondensed(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    color: Vo2Colors.heart,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '• PH',
+                  style: GoogleFonts.lexend(
+                    fontSize: 12,
+                    color: Vo2Colors.inkSoft,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
             Image.asset(
               'assets/branding/vo2match-logo.webp',
               height: 88,
               fit: BoxFit.contain,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             Text(
-              'vo2match',
+              'FIND YOUR TRAINING PACE',
               textAlign: TextAlign.center,
-              style: GoogleFonts.bebasNeue(
-                fontSize: 40,
-                letterSpacing: 1.6,
+              style: GoogleFonts.barlowCondensed(
+                fontSize: 32,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.25,
                 color: Vo2Colors.ink,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Athletes only. Sign in with your phone.',
+              'Match with athletes across Cebu by VO₂max, sport, and pace. Phone sign-in only.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Vo2Colors.inkSoft,
-                  ),
+              style: GoogleFonts.lexend(
+                fontSize: 14,
+                height: 1.4,
+                color: Vo2Colors.inkSoft,
+              ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
             TextField(
               controller: _phone,
               keyboardType: TextInputType.phone,
@@ -90,14 +116,14 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
               ],
               decoration: const InputDecoration(
-                labelText: 'Phone number',
+                labelText: 'PH mobile',
                 hintText: '+63917…',
               ),
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _sending ? null : _continue,
-              child: Text(_sending ? 'Sending…' : 'Send code'),
+              child: Text(_sending ? 'Sending…' : 'Create athlete profile'),
             ),
             if (AppEnv.demoMode) ...[
               const SizedBox(height: 16),
