@@ -105,11 +105,11 @@ DEMO_MODE=true
     expect(blocked, isTrue);
   });
 
-  test('cebu seed has 20 athletes (10F / 10M)', () {
+  test('cebu seed has 40 athletes (20F / 20M)', () {
     final all = cebuSeedAthletes();
-    expect(all, hasLength(20));
-    expect(all.where((p) => p.gender == 'female'), hasLength(10));
-    expect(all.where((p) => p.gender == 'male'), hasLength(10));
+    expect(all, hasLength(40));
+    expect(all.where((p) => p.gender == 'female'), hasLength(20));
+    expect(all.where((p) => p.gender == 'male'), hasLength(20));
     expect(all.every((p) => p.city == 'Cebu City'), isTrue);
     expect(all.every((p) => p.sports.isNotEmpty), isTrue);
     expect(all.every((p) => p.onboardingComplete), isTrue);

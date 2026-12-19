@@ -420,7 +420,7 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final align = mine ? Alignment.centerRight : Alignment.centerLeft;
-    final bg = mine ? Vo2Colors.heart : Vo2Colors.surface;
+    final bg = mine ? Vo2Colors.heart : Vo2Colors.creamDeep;
     final fg = mine ? Colors.white : Vo2Colors.ink;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

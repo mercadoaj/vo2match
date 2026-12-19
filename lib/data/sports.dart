@@ -1,13 +1,18 @@
-/// Fixed vocabulary for multi-select sport / activity chip blocks.
+/// Fixed vocabulary for multi-select sport / activity chip blocks (Stitch + MVP).
 const kSportChips = <String>[
-  'Running',
+  'Road Running',
   'Trail Running',
   'Ultrarunning',
+  'Running',
+  'Gravel Cycling',
+  'Road Cycling',
   'Cycling',
+  'Open Water',
   'Swimming',
   'Triathlon',
   'Hyrox',
   'CrossFit',
+  'Strength',
   'Strength Training',
   'Weightlifting',
   'Calisthenics',
@@ -16,6 +21,7 @@ const kSportChips = <String>[
   'Mobility',
   'Hiking',
   'Climbing',
+  'Boxing / Muay Thai',
   'Boxing',
   'Muay Thai',
   'Basketball',
@@ -23,9 +29,20 @@ const kSportChips = <String>[
   'Futsal',
   'Tennis',
   'Badminton',
+  'Pickleball / Padel',
   'Pickleball',
   'Volleyball',
   'Dance',
   'Surfing',
   'Skateboarding',
+];
+
+/// Max sports selectable on onboarding / edit (Stitch).
+const kMaxSports = 5;
+
+/// Looking-for intents (Stitch profile — not Telemetry).
+const kLookingForOptions = <String>[
+  'Training Partner',
+  'Race Prep',
+  'Pace Buddy',
 ];

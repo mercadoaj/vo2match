@@ -104,8 +104,19 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         final deck = widget.appState.deck;
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Discover'),
+            title: const Text('vo2match'),
             actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Center(
+                  child: Text(
+                    'Cebu',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: Vo2Colors.inkSoft,
+                        ),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _refresh,
@@ -209,58 +220,41 @@ class _ActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _RoundAction(
-          color: Vo2Colors.inkSoft,
-          icon: Icons.close,
-          label: 'Pass',
-          onTap: onPass,
-        ),
-        _RoundAction(
-          color: Vo2Colors.heart,
-          icon: Icons.favorite,
-          label: 'Like',
-          onTap: onLike,
-        ),
-      ],
-    );
-  }
-}
-
-class _RoundAction extends StatelessWidget {
-  const _RoundAction({
-    required this.color,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final Color color;
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Material(
-          color: color,
+          color: Vo2Colors.surface,
+          shape: const CircleBorder(),
+          elevation: 1,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPass,
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Vo2Colors.line),
+              ),
+              child: const Icon(Icons.close, color: Vo2Colors.inkSoft, size: 28),
+            ),
+          ),
+        ),
+        const SizedBox(width: 28),
+        Material(
+          color: Vo2Colors.heart,
           shape: const CircleBorder(),
           elevation: 2,
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 64,
-              height: 64,
-              child: Icon(icon, color: Colors.white, size: 30),
+            onTap: onLike,
+            child: const SizedBox(
+              width: 56,
+              height: 56,
+              child: Icon(Icons.favorite, color: Colors.white, size: 28),
             ),
           ),
         ),
-        const SizedBox(height: 6),
-        Text(label, style: Theme.of(context).textTheme.labelLarge),
       ],
     );
   }

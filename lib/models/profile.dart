@@ -1,3 +1,4 @@
+import '../data/looking_for.dart';
 import 'discover_show_me.dart';
 
 class AthleteProfile {
@@ -10,6 +11,8 @@ class AthleteProfile {
     this.bio = '',
     this.city = 'Cebu City',
     this.vo2max,
+    this.easyPace,
+    this.lookingFor,
     this.raceName,
     this.raceDate,
     this.photoUrls = const [],
@@ -25,6 +28,10 @@ class AthleteProfile {
   final String city;
   final List<String> sports;
   final double? vo2max;
+  /// Optional easy pace label, e.g. `5:20 /km`.
+  final String? easyPace;
+  /// Training Partner | Race Prep | Pace Buddy.
+  final String? lookingFor;
   final String? raceName;
   final DateTime? raceDate;
   final List<String> photoUrls;
@@ -54,6 +61,10 @@ class AthleteProfile {
     List<String>? sports,
     double? vo2max,
     bool clearVo2max = false,
+    String? easyPace,
+    bool clearEasyPace = false,
+    String? lookingFor,
+    bool clearLookingFor = false,
     String? raceName,
     bool clearRaceName = false,
     DateTime? raceDate,
@@ -71,6 +82,10 @@ class AthleteProfile {
       city: city ?? this.city,
       sports: sports ?? this.sports,
       vo2max: clearVo2max ? null : (vo2max ?? this.vo2max),
+      easyPace: clearEasyPace ? null : (easyPace ?? this.easyPace),
+      lookingFor: clearLookingFor
+          ? null
+          : LookingFor.normalize(lookingFor ?? this.lookingFor),
       raceName: clearRaceName ? null : (raceName ?? this.raceName),
       raceDate: clearRaceDate ? null : (raceDate ?? this.raceDate),
       photoUrls: photoUrls ?? this.photoUrls,
@@ -88,6 +103,8 @@ class AthleteProfile {
         'city': city,
         'sports': sports,
         'vo2max': vo2max,
+        'easy_pace': easyPace,
+        'looking_for': LookingFor.normalize(lookingFor),
         'race_name': raceName,
         'race_date': raceDate?.toIso8601String().split('T').first,
         'photo_urls': photoUrls,
@@ -118,6 +135,8 @@ class AthleteProfile {
       vo2max: row['vo2max'] == null
           ? null
           : double.tryParse(row['vo2max'].toString()),
+      easyPace: row['easy_pace'] as String?,
+      lookingFor: LookingFor.normalize(row['looking_for']?.toString()),
       raceName: row['race_name'] as String?,
       raceDate: parseDate(row['race_date']),
       photoUrls: photosRaw is List

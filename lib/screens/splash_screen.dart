@@ -60,20 +60,21 @@ class _SplashScreenState extends State<SplashScreen>
                     const SizedBox(height: 20),
                     Text(
                       'vo2match',
-                      style: GoogleFonts.bebasNeue(
+                      style: GoogleFonts.barlowCondensed(
                         fontSize: 48,
-                        letterSpacing: 2,
-                        color: Vo2Colors.ink,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1,
+                        color: Vo2Colors.heart,
                       ),
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'FIND YOUR PACE. FIND YOUR PEOPLE.',
+                      'FIND YOUR TRAINING PACE',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.dmSans(
+                      style: GoogleFonts.lexend(
                         fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.4,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.8,
                         color: Vo2Colors.inkSoft,
                       ),
                     ),

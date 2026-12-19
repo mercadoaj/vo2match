@@ -18,6 +18,6 @@ DEMO_MODE=true
     final state = AppState();
     await tester.pumpWidget(Vo2MatchApp(appState: state));
     expect(find.text('vo2match'), findsOneWidget);
-    expect(find.text('FIND YOUR PACE. FIND YOUR PEOPLE.'), findsOneWidget);
+    expect(find.text('FIND YOUR TRAINING PACE'), findsOneWidget);
   });
 }

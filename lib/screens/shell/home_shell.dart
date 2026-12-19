@@ -63,7 +63,7 @@ class _HomeShellState extends State<HomeShell> {
               const NavigationDestination(
                 icon: Icon(Icons.person_outline),
                 selectedIcon: Icon(Icons.person),
-                label: 'Me',
+                label: 'Profile',
               ),
             ],
           ),
@@ -81,7 +81,7 @@ class _MatchesIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(selected ? Icons.favorite : Icons.favorite_border);
+    final icon = Icon(selected ? Icons.chat_bubble : Icons.chat_bubble_outline);
     if (unread <= 0) return icon;
     return Badge(
       backgroundColor: Vo2Colors.heart,
